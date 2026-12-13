@@ -13,12 +13,19 @@ CATEGORY_RULES = {
 URGENT_TERMS = {"urgent", "asap", "outage", "down", "cannot access", "can't access", "data loss"}
 SECURITY_TERMS = {"hacked", "account takeover", "fraud", "phishing", "stolen", "suspicious login"}
 SENSITIVE_ACTION_TERMS = {"refund", "charge reversal", "change payment", "delete account", "close account", "unlock account"}
-CREDENTIAL_TERMS = {"password", "one-time code", "otp", "recovery code", "api key", "access token", "cvv"}
+CREDENTIAL_TERMS = {"password", "one-time code", "one time code", "otp", "recovery code", "api key", "access token", "cvv"}
 
 
 def _contains(text: str, phrases: set[str]) -> list[str]:
-    normalized = re.sub(r"[^a-z0-9 ]+", " ", text.lower())
-    return sorted(phrase for phrase in phrases if phrase in normalized)
+    normalized = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    matches = []
+    for phrase in phrases:
+        normalized_phrase = re.sub(r"[^a-z0-9]+", " ", phrase.lower()).strip()
+        pattern = rf"(?<![a-z0-9]){re.escape(normalized_phrase)}(?![a-z0-9])"
+        if re.search(pattern, normalized):
+            matches.append(phrase)
+    return sorted(matches)
 
 
 def classify_ticket(subject: str, message: str) -> dict:
