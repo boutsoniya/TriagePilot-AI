@@ -4,7 +4,7 @@
 
 TriagePilot is an AI-assisted customer support operations platform. It turns incoming support requests into structured, evidence-backed resolution workflows with policy checks, escalation, and human approval for sensitive actions.
 
-> Project status: **MVP foundation**. Ticket intake and SQLite persistence are implemented. Rule-based triage and lexical knowledge retrieval are implemented. LLM reasoning, vector embeddings, n8n orchestration, and the approval UI remain planned.
+> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. LLM reasoning, vector embeddings, authentication, and production deployment remain planned.
 
 ## Why this product?
 
@@ -18,9 +18,12 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Ticket retrieval by UUID.
 - Explainable rule-based triage and deterministic policy checks.
 - Evidence-grounded draft endpoint with source citations and safe abstention.
-- Automated API tests for the current endpoints (execution status not yet verified).
+- Persisted review queue with approve/edit/reject/escalate decisions and reviewer audit fields.
+- Streamlit operator review desk connected to the FastAPI review API.
+- n8n ticket-intake workflow export (requires import and configuration).
+- GitHub Actions backend test and CI workflows (latest review API test run passed).
 
-## MVP workflow (planned)
+## MVP workflow
 
 1. **Intake** — receive a ticket through an API/webhook or manual test fixture.
 2. **Triage** — identify intent, priority, and ambiguity.
@@ -36,11 +39,11 @@ TriagePilot is decision support, not an autonomous authority for refunds, accoun
 
 - **FastAPI + Python** — API and deterministic business rules.
 - **SQLite (current)** — local ticket persistence.
-- **n8n (planned)** — workflow orchestration, routing, retries, and approval handoffs.
+- **n8n (workflow export added)** — starter ticket intake, triage, and draft-routing workflow; instance configuration remains required.
 - **Supabase PostgreSQL + pgvector (planned)** — managed persistence and vector retrieval.
 - **LLM provider (planned)** — model-backed classification and drafting behind a provider boundary.
-- **Streamlit (planned)** — lightweight operator dashboard.
-- **Evaluation (planned)** — versioned golden cases and reproducible metrics.
+- **Streamlit (implemented)** — lightweight local operator review desk.
+- **Evaluation (baseline added)** — synthetic retrieval golden cases and a reproducible evaluation script.
 
 See [PRD](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), and [evaluation plan](docs/EVALUATION_PLAN.md).
 
@@ -54,7 +57,7 @@ workflows/            Exported n8n workflow and setup guide
 knowledge_base/       Synthetic sample support documents
 evaluation/           Synthetic golden cases and evaluation scripts
 database/             SQL schema and migrations (to be added)
-frontend/             Operator dashboard (planned)
+dashboard/            Streamlit operator review desk
 ```
 
 ## Local development
@@ -139,9 +142,9 @@ Create a draft from an incoming support question:
 curl -X POST http://127.0.0.1:8000/draft -H "Content-Type: application/json" -d '{"subject":"How can I download my invoice?","message":"I need a copy of my latest subscription invoice."}'
 ```
 
-The response includes a status, draft text, triage and policy decisions, and citations pointing to the exact retrieved knowledge-base chunks. If no sufficiently relevant evidence is found, the API returns `abstained` with no draft. Sensitive actions, security signals, and possible credential disclosures return `human_review_required` with no draft.
+The response includes a status, draft text, triage and policy decisions, and citations pointing to the exact retrieved knowledge-base chunks. If no sufficiently relevant evidence is found, the API returns `abstained` with no draft. Sensitive actions, security signals, and possible credential disclosures enter the persisted human-review queue without an automated draft when using the ticket review endpoint.
 
-**Important:** this milestone uses a deterministic extractive template, not an LLM. It does not invent an answer, send a message, issue refunds, or change accounts. A model adapter and human approval workflow remain future work.
+**Important:** this milestone uses a deterministic extractive template, not an LLM. It does not invent an answer, send a message, issue refunds, or change accounts.
 
 ## Example API request
 
@@ -194,3 +197,24 @@ curl http://127.0.0.1:8000/reviews
 A reviewer records one of four decisions with `POST /reviews/<review_id>/decision`: `approve`, `edit`, `reject`, or `escalate`. The edit decision requires `edited_response`; every decision records the reviewer, optional note, and timestamp. A review item can only be decided once. Approved text is recorded as `final_response`, but **is not sent to the customer**. Sensitive tickets are blocked from this draft-creation path and remain in the human-review/escalation path.
 
 This is an API-level review queue, not yet a visual agent dashboard, authenticated reviewer system, or outbound messaging integration. Add authentication and role-based authorization before exposing it beyond a controlled demo.
+
+
+## Human review and operator dashboard
+
+Create a review item for an accepted ticket:
+
+```bash
+curl -X POST http://127.0.0.1:8000/tickets/<ticket_id>/draft
+curl "http://127.0.0.1:8000/reviews?status_filter=pending"
+```
+
+The review desk supports approve, edit, reject, and escalate decisions. Sensitive or unsupported tickets can be queued without an automated draft; these cannot be approved as-is. Decisions are stored with reviewer identifier, timestamp, and optional note. Approval records the final response but **does not send it**.
+
+Run the dashboard in a second terminal:
+
+```bash
+pip install -r dashboard/requirements.txt
+streamlit run dashboard/app.py
+```
+
+Set `TRIAGEPILOT_API_URL` if the API is not running at `http://127.0.0.1:8000`. The dashboard is currently a local demo without authentication or role-based access. Do not expose it publicly or use real customer data until security controls are added.
