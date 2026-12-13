@@ -4,7 +4,7 @@
 
 TriagePilot is an AI-assisted customer support operations platform. It turns incoming support requests into structured, evidence-backed resolution workflows with policy checks, escalation, and human approval for sensitive actions.
 
-> Project status: **MVP foundation**. Ticket intake and SQLite persistence are implemented. AI triage, RAG, n8n orchestration, approval UI, and production integrations are planned—not yet implemented.
+> Project status: **MVP foundation**. Ticket intake and SQLite persistence are implemented. Rule-based triage and lexical knowledge retrieval are implemented. LLM reasoning, vector embeddings, n8n orchestration, and the approval UI remain planned.
 
 ## Why this product?
 
@@ -112,6 +112,22 @@ curl -X POST http://127.0.0.1:8000/knowledge/search ^
 ```
 
 Results include passage text, source metadata, matched terms, and a lexical overlap score. This is a transparent baseline, not semantic similarity; embedding retrieval will be evaluated against it before adoption.
+
+## Triage and policy checks
+
+The current triage endpoint is an explainable, deterministic rules baseline, not an LLM classifier.
+
+```bash
+curl -X POST http://127.0.0.1:8000/triage -H "Content-Type: application/json" -d '{"subject":"Cannot sign in","message":"Password reset link expired."}'
+```
+
+The policy endpoint flags sensitive actions, security signals, and credential disclosures. Sensitive payment/account actions are blocked from automation and require human review.
+
+```bash
+curl -X POST http://127.0.0.1:8000/policy/check -H "Content-Type: application/json" -d '{"subject":"Billing issue","message":"Customer disputes a charge.","proposed_action":"issue refund"}'
+```
+
+These rules are conservative and require evaluation against a larger labeled dataset before production use.
 
 ## Example API request
 
