@@ -34,3 +34,38 @@ class TicketDetail(TicketAccepted):
     message: str
     customer_id: str
     channel: TicketChannel
+
+
+class KnowledgeDocumentCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    source: str = Field(min_length=1, max_length=500)
+    category: str = Field(default="general", min_length=1, max_length=80)
+    content: str = Field(min_length=1, max_length=100_000)
+
+
+class KnowledgeDocumentAccepted(BaseModel):
+    document_id: UUID
+    title: str
+    source: str
+    chunk_count: int
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(min_length=2, max_length=2_000)
+    limit: int = Field(default=5, ge=1, le=20)
+
+
+class KnowledgeSearchResult(BaseModel):
+    chunk_id: UUID
+    document_id: UUID
+    title: str
+    source: str
+    category: str
+    content: str
+    score: float
+    matched_terms: list[str]
+
+
+class KnowledgeSearchResponse(BaseModel):
+    query: str
+    results: list[KnowledgeSearchResult]
