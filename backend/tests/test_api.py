@@ -85,3 +85,56 @@ def test_knowledge_search_empty_for_unmatched_query(monkeypatch, tmp_path):
     )
     assert response.status_code == 200
     assert response.json()["results"] == []
+
+
+def test_triage_classifies_account_access(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.post(
+        "/triage",
+        json={"subject": "Password reset", "message": "I cannot sign in after reset."},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["category"] == "account_access"
+    assert body["confidence"] > 0
+    assert body["requires_human_review"] is False
+
+
+def test_triage_escalates_security_signal():
+    response = client.post(
+        "/triage",
+        json={"subject": "Possible account takeover", "message": "I see a suspicious login."},
+    )
+    assert response.status_code == 200
+    assert response.json()["priority"] == "high"
+    assert response.json()["requires_human_review"] is True
+
+
+def test_policy_blocks_refund_action():
+    response = client.post(
+        "/policy/check",
+        json={
+            "subject": "Billing issue",
+            "message": "Customer disputes a charge.",
+            "proposed_action": "issue refund",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["block_automated_action"] is True
+    assert body["requires_human_review"] is True
+    assert body["decision"] == "block_and_review"
+
+
+def test_policy_flags_credentials_for_review():
+    response = client.post(
+        "/policy/check",
+        json={
+            "subject": "Login help",
+            "message": "Customer included their one-time code.",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["requires_human_review"] is True
+    assert "credential_or_payment_secret_mentioned" in body["reason_codes"]
