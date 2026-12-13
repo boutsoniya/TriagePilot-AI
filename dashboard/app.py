@@ -85,13 +85,17 @@ with left:
 
 with right:
     st.markdown("#### Proposed response")
-    st.text_area(
-        "Draft (read-only preview)",
-        value=selected["draft"],
-        height=300,
-        disabled=True,
-        label_visibility="collapsed",
-    )
+    if selected["draft"]:
+        st.text_area(
+            "Draft (read-only preview)",
+            value=selected["draft"],
+            height=300,
+            disabled=True,
+            label_visibility="collapsed",
+        )
+    else:
+        st.warning("No automated draft was created for this ticket.")
+        st.info(selected.get("review_reason") or "Human assessment is required.")
 
 st.divider()
 st.markdown("#### Record your decision")
@@ -108,7 +112,8 @@ actions = [
 ]
 for column, label, decision, edited_response in actions:
     with column:
-        if st.button(label, use_container_width=True, type="primary" if decision == "approve" else "secondary"):
+        disabled = decision == "approve" and not selected["draft"]
+        if st.button(label, use_container_width=True, disabled=disabled, type="primary" if decision == "approve" else "secondary"):
             if not reviewer.strip():
                 st.error("Enter a reviewer identifier before recording a decision.")
             elif decision == "edit" and not edited.strip():
