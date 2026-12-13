@@ -199,3 +199,31 @@ def test_draft_requires_review_for_sensitive_action(monkeypatch, tmp_path):
     assert body["status"] == "human_review_required"
     assert body["draft"] is None
     assert body["policy"]["block_automated_action"] is True
+
+
+def test_policy_matches_hyphenated_one_time_code():
+    response = client.post(
+        "/policy/check",
+        json={
+            "subject": "Login help",
+            "message": "Customer included their one-time code.",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["requires_human_review"] is True
+    assert "credential_or_payment_secret_mentioned" in body["reason_codes"]
+
+
+def test_download_is_not_misclassified_as_urgent():
+    response = client.post(
+        "/triage",
+        json={
+            "subject": "How can I download my invoice?",
+            "message": "I need a copy of my latest subscription invoice.",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["priority"] == "normal"
+    assert body["requires_human_review"] is False
