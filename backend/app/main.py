@@ -135,15 +135,18 @@ def create_ticket_draft_for_review(ticket_id: UUID) -> ReviewItem:
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     result = create_draft(ticket["subject"], ticket["message"])
-    if result["draft"] is None:
-        raise HTTPException(status_code=409, detail={"status": result["status"], "reason": result["reason"]})
     review_id = uuid4()
     created_at = datetime.now(timezone.utc)
-    create_review_item(review_id, ticket_id, result["draft"], json.dumps(result["citations"]), created_at.isoformat())
+    create_review_item(
+        review_id, ticket_id, result["draft"], json.dumps(result["citations"]),
+        result["reason"] if result["draft"] is None else None, created_at.isoformat(),
+    )
     return ReviewItem(
         review_id=review_id, ticket_id=ticket_id, subject=ticket["subject"],
         customer_id=ticket["customer_id"], draft=result["draft"],
-        citations=result["citations"], status="pending", created_at=created_at,
+        citations=result["citations"],
+        review_reason=result["reason"] if result["draft"] is None else None,
+        status="pending", created_at=created_at,
     )
 
 
@@ -158,7 +161,7 @@ def get_review_queue(status_filter: str = "pending") -> ReviewQueueResponse:
             review_id=row["review_id"], ticket_id=row["ticket_id"],
             subject=row["subject"], customer_id=row["customer_id"],
             draft=row["draft"], citations=json.loads(row["citations_json"]),
-            status=row["status"], created_at=row["created_at"],
+            review_reason=row["review_reason"], status=row["status"], created_at=row["created_at"],
         )
         for row in list_review_items(status_filter)
     ]
@@ -175,6 +178,8 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDeci
         raise HTTPException(status_code=409, detail="Review item has already been decided")
     if request.decision == ReviewDecision.edit and not request.edited_response:
         raise HTTPException(status_code=422, detail="edited_response is required for edit")
+    if request.decision == ReviewDecision.approve and not existing["draft"]:
+        raise HTTPException(status_code=409, detail="This item has no draft to approve; edit, reject, or escalate it.")
     final_response = (
         request.edited_response if request.decision == ReviewDecision.edit
         else existing["draft"] if request.decision == ReviewDecision.approve
