@@ -50,9 +50,9 @@ See [PRD](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), and [evaluation pl
 docs/                 Product requirements, architecture, metrics, decisions
 backend/app/          FastAPI application, schemas, and SQLite persistence
 backend/tests/        API and domain tests
-workflows/            Exported n8n workflows (to be added)
-knowledge_base/       Synthetic sample support documents (to be added)
-evaluation/           Golden cases and evaluation scripts (to be added)
+workflows/            Exported n8n workflow and setup guide
+knowledge_base/       Synthetic sample support documents
+evaluation/           Synthetic golden cases and evaluation scripts
 database/             SQL schema and migrations (to be added)
 frontend/             Operator dashboard (planned)
 ```
@@ -166,11 +166,11 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Define MVP problem, users, workflow, and safety boundaries.
 - [x] Establish architecture and evaluation approach.
 - [x] Implement ticket intake API and local SQLite persistence.
-- [ ] Add synthetic knowledge documents and ingestion.
+- [x] Add synthetic knowledge documents and knowledge ingestion API.
 - [x] Implement lexical retrieval and evidence-grounded extractive drafting with citations and abstention.
-- [ ] Orchestrate triage and drafting in n8n.
+- [x] Add an importable n8n ticket-intake orchestration workflow (requires instance configuration).
 - [x] Add deterministic policy checks; human approval UI and workflow remain pending.
-- [ ] Build golden dataset and evaluation report.
+- [x] Add a synthetic retrieval golden set and evaluation script; report execution and larger draft evaluation remain pending.
 - [ ] Build operator dashboard and deployment.
 
 ## Configuration and data safety
