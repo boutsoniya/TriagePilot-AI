@@ -4,19 +4,27 @@
 
 TriagePilot is an AI-assisted customer support operations platform. It turns incoming support requests into structured, evidence-backed resolution workflows with policy checks, escalation, and human approval for sensitive actions.
 
-> Project status: **Foundation / MVP planning**. This repository currently contains product and technical foundations; integrations and performance claims will be added only after they are implemented and tested.
+> Project status: **MVP foundation**. Ticket intake and SQLite persistence are implemented. AI triage, RAG, n8n orchestration, approval UI, and production integrations are planned—not yet implemented.
 
 ## Why this product?
 
-Support teams repeatedly classify tickets, search internal documentation, interpret policies, draft replies, and decide when a human must intervene. TriagePilot aims to reduce repetitive handling while keeping decisions traceable and risky actions under human control.
+Support agents repeatedly classify tickets, search internal documentation, interpret policies, draft replies, and decide when to escalate. TriagePilot aims to reduce repetitive handling while keeping decisions traceable and risky actions under human control.
 
-## MVP workflow
+## Current functionality
 
-1. **Intake** — receive a ticket through an API/webhook or a manual test fixture.
-2. **Triage** — identify intent, priority, and whether the request is ambiguous.
-3. **Retrieve** — find relevant knowledge-base passages and retain their source metadata.
+- FastAPI health endpoint.
+- Validated ticket intake with Pydantic.
+- SQLite persistence for accepted tickets.
+- Ticket retrieval by UUID.
+- Automated API tests for the current endpoints.
+
+## MVP workflow (planned)
+
+1. **Intake** — receive a ticket through an API/webhook or manual test fixture.
+2. **Triage** — identify intent, priority, and ambiguity.
+3. **Retrieve** — find relevant knowledge-base passages and retain source metadata.
 4. **Draft** — propose a response grounded in retrieved evidence.
-5. **Policy check** — flag unsupported claims, policy conflicts, and actions requiring approval.
+5. **Policy check** — flag unsupported claims, policy conflicts, and approval-required actions.
 6. **Human review** — approve, edit, reject, or escalate sensitive/uncertain cases.
 7. **Record** — store the decision and outcome for audit and evaluation.
 
@@ -24,12 +32,13 @@ TriagePilot is decision support, not an autonomous authority for refunds, accoun
 
 ## Initial architecture
 
-- **n8n** — workflow orchestration, routing, retries, and approval handoffs.
-- **Python + FastAPI** — typed API and deterministic business rules.
-- **Supabase PostgreSQL + pgvector** — ticket, document, decision, and embedding storage (planned).
-- **LLM provider** — model-backed classification and drafting behind a provider boundary (initial provider to be configured).
-- **Streamlit** — lightweight operator dashboard (planned).
-- **Evaluation** — versioned golden cases and reproducible metrics.
+- **FastAPI + Python** — API and deterministic business rules.
+- **SQLite (current)** — local ticket persistence.
+- **n8n (planned)** — workflow orchestration, routing, retries, and approval handoffs.
+- **Supabase PostgreSQL + pgvector (planned)** — managed persistence and vector retrieval.
+- **LLM provider (planned)** — model-backed classification and drafting behind a provider boundary.
+- **Streamlit (planned)** — lightweight operator dashboard.
+- **Evaluation (planned)** — versioned golden cases and reproducible metrics.
 
 See [PRD](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), and [evaluation plan](docs/EVALUATION_PLAN.md).
 
@@ -37,12 +46,12 @@ See [PRD](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), and [evaluation pl
 
 ```
 docs/                 Product requirements, architecture, metrics, decisions
-backend/app/          FastAPI application and domain schemas
+backend/app/          FastAPI application, schemas, and SQLite persistence
 backend/tests/        API and domain tests
-workflows/            Exported n8n workflows (added as they are built)
-knowledge_base/       Synthetic sample support documents
-evaluation/           Golden cases and evaluation scripts
-database/             SQL schema and migrations
+workflows/            Exported n8n workflows (to be added)
+knowledge_base/       Synthetic sample support documents (to be added)
+evaluation/           Golden cases and evaluation scripts (to be added)
+database/             SQL schema and migrations (to be added)
 frontend/             Operator dashboard (planned)
 ```
 
@@ -50,18 +59,41 @@ frontend/             Operator dashboard (planned)
 
 Requirements: Python 3.11+.
 
+From the repository root:
+
 ```bash
 python -m venv .venv
-# Windows:
+
+# Windows
 .venv\Scripts\activate
-# macOS/Linux:
+
+# macOS/Linux
 source .venv/bin/activate
 
 pip install -r backend/requirements.txt
 uvicorn backend.app.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for the API docs and `http://127.0.0.1:8000/health` for the health check.
+The API creates its SQLite database automatically at `data/triagepilot.db`. To use another path, set `DATABASE_PATH` in your environment.
+
+- Health check: `http://127.0.0.1:8000/health`
+- Interactive API docs: `http://127.0.0.1:8000/docs`
+
+Run tests from the repository root:
+
+```bash
+python -m pytest backend/tests -q
+```
+
+## Example API request
+
+```bash
+curl -X POST http://127.0.0.1:8000/tickets ^
+  -H "Content-Type: application/json" ^
+  -d "{\"subject\":\"Cannot sign in\",\"message\":\"Password reset did not work.\",\"customer_id\":\"demo-001\",\"channel\":\"web\"}"
+```
+
+The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to retrieve the stored ticket.
 
 ## Product principles
 
@@ -75,16 +107,17 @@ Open `http://127.0.0.1:8000/docs` for the API docs and `http://127.0.0.1:8000/he
 
 - [x] Define MVP problem, users, workflow, and safety boundaries.
 - [x] Establish architecture and evaluation approach.
-- [ ] Implement ticket intake API and typed domain model.
-- [ ] Add knowledge ingestion and retrieval.
+- [x] Implement ticket intake API and local SQLite persistence.
+- [ ] Add synthetic knowledge documents and ingestion.
+- [ ] Implement retrieval and evidence-grounded drafting.
 - [ ] Orchestrate triage and drafting in n8n.
 - [ ] Add policy checks and human approval.
 - [ ] Build golden dataset and evaluation report.
 - [ ] Build operator dashboard and deployment.
 
-## Configuration
+## Configuration and data safety
 
-Copy `.env.example` to `.env` when environment-based integrations are introduced. Never commit API keys, service-role keys, customer data, or real support conversations.
+Copy `.env.example` to `.env` when environment-based integrations are introduced. Never commit API keys, service-role keys, customer data, or real support conversations. The local SQLite database is ignored by Git.
 
 ## License
 
