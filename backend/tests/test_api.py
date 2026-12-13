@@ -229,3 +229,64 @@ def test_download_is_not_misclassified_as_urgent():
     body = response.json()
     assert body["priority"] == "normal"
     assert body["requires_human_review"] is False
+
+
+def test_ticket_draft_enters_review_queue_and_can_be_approved(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing, select your subscription, and choose Download invoice.",
+    })
+    ticket = client.post("/tickets", json={
+        "subject": "Download invoice", "message": "Where can I download my invoice?",
+        "customer_id": "demo-review-001",
+    }).json()
+    created = client.post(f"/tickets/{ticket['ticket_id']}/draft")
+    assert created.status_code == 201
+    review = created.json()
+    assert review["status"] == "pending"
+    assert len(client.get("/reviews").json()["items"]) == 1
+    decision = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "approve", "reviewer": "support-agent-01",
+    })
+    assert decision.status_code == 200
+    assert decision.json()["status"] == "approve"
+    assert decision.json()["final_response"] == review["draft"]
+    duplicate = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "reject", "reviewer": "support-agent-02",
+    })
+    assert duplicate.status_code == 409
+
+
+def test_review_edit_requires_replacement_response(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing and choose Download invoice.",
+    })
+    ticket = client.post("/tickets", json={
+        "subject": "Invoice download", "message": "How to download invoice?",
+        "customer_id": "demo-review-002",
+    }).json()
+    review = client.post(f"/tickets/{ticket['ticket_id']}/draft").json()
+    response = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "edit", "reviewer": "agent",
+    })
+    assert response.status_code == 422
+    response = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "edit", "reviewer": "agent",
+        "edited_response": "Please open Billing and select your invoice.",
+    })
+    assert response.status_code == 200
+    assert response.json()["final_response"] == "Please open Billing and select your invoice."
+
+
+def test_sensitive_ticket_cannot_enter_draft_review_queue(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    ticket = client.post("/tickets", json={
+        "subject": "Refund", "message": "Please refund my payment.",
+        "customer_id": "demo-review-003",
+    }).json()
+    response = client.post(f"/tickets/{ticket['ticket_id']}/draft")
+    assert response.status_code == 409
+    assert response.json()["detail"]["status"] == "human_review_required"
