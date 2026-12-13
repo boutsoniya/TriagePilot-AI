@@ -281,12 +281,23 @@ def test_review_edit_requires_replacement_response(monkeypatch, tmp_path):
     assert response.json()["final_response"] == "Please open Billing and select your invoice."
 
 
-def test_sensitive_ticket_cannot_enter_draft_review_queue(monkeypatch, tmp_path):
+def test_sensitive_ticket_enters_review_queue_without_unsafe_draft(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
     ticket = client.post("/tickets", json={
         "subject": "Refund", "message": "Please refund my payment.",
         "customer_id": "demo-review-003",
     }).json()
     response = client.post(f"/tickets/{ticket['ticket_id']}/draft")
-    assert response.status_code == 409
-    assert response.json()["detail"]["status"] == "human_review_required"
+    assert response.status_code == 201
+    review = response.json()
+    assert review["status"] == "pending"
+    assert review["draft"] is None
+    assert "human review" in review["review_reason"].lower()
+    approve = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "approve", "reviewer": "agent",
+    })
+    assert approve.status_code == 409
+    escalate = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "escalate", "reviewer": "agent",
+    })
+    assert escalate.status_code == 200
