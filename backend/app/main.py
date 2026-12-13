@@ -1,15 +1,23 @@
-from datetime import timezone
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, status
 
 from .database import find_ticket, save_ticket
-from .schemas import TicketAccepted, TicketCreate, TicketDetail
+from .knowledge import ingest_document, search_knowledge
+from .schemas import (
+    KnowledgeDocumentAccepted,
+    KnowledgeDocumentCreate,
+    KnowledgeSearchRequest,
+    KnowledgeSearchResponse,
+    TicketAccepted,
+    TicketCreate,
+    TicketDetail,
+)
 
 app = FastAPI(
     title="TriagePilot AI API",
-    description="Ticket intake API for the TriagePilot AI support workflow.",
-    version="0.2.0",
+    description="Ticket intake and evidence retrieval API for TriagePilot AI.",
+    version="0.3.0",
 )
 
 
@@ -27,9 +35,9 @@ def health() -> dict[str, str]:
 def create_ticket(ticket: TicketCreate) -> TicketAccepted:
     """Validate and persist a support ticket."""
     ticket_id = uuid4()
-    received_at = TicketAccepted().received_at
-    save_ticket(ticket_id, ticket, received_at.isoformat())
-    return TicketAccepted(ticket_id=ticket_id, received_at=received_at)
+    accepted = TicketAccepted(ticket_id=ticket_id)
+    save_ticket(ticket_id, ticket, accepted.received_at.isoformat())
+    return accepted
 
 
 @app.get("/tickets/{ticket_id}", response_model=TicketDetail, tags=["tickets"])
@@ -37,10 +45,7 @@ def get_ticket(ticket_id: UUID) -> TicketDetail:
     """Fetch a previously accepted ticket by its unique ID."""
     record = find_ticket(ticket_id)
     if record is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Ticket not found",
-        )
+        raise HTTPException(status_code=404, detail="Ticket not found")
     return TicketDetail(
         ticket_id=record["ticket_id"],
         subject=record["subject"],
@@ -50,3 +55,34 @@ def get_ticket(ticket_id: UUID) -> TicketDetail:
         status=record["status"],
         received_at=record["received_at"],
     )
+
+
+@app.post(
+    "/knowledge/documents",
+    response_model=KnowledgeDocumentAccepted,
+    status_code=status.HTTP_201_CREATED,
+    tags=["knowledge"],
+)
+def create_knowledge_document(document: KnowledgeDocumentCreate) -> KnowledgeDocumentAccepted:
+    """Ingest an approved support document and split it into searchable chunks."""
+    try:
+        result = ingest_document(
+            title=document.title,
+            content=document.content,
+            source=document.source,
+            category=document.category,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return KnowledgeDocumentAccepted(**result)
+
+
+@app.post(
+    "/knowledge/search",
+    response_model=KnowledgeSearchResponse,
+    tags=["knowledge"],
+)
+def retrieve_knowledge(request: KnowledgeSearchRequest) -> KnowledgeSearchResponse:
+    """Return ranked passages with source metadata for a support query."""
+    results = search_knowledge(request.query, request.limit)
+    return KnowledgeSearchResponse(query=request.query, results=results)
