@@ -1,3 +1,5 @@
+"""API regression tests for ticket intake, retrieval, triage, policy, and drafting."""
+
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
