@@ -69,3 +69,30 @@ class KnowledgeSearchResult(BaseModel):
 class KnowledgeSearchResponse(BaseModel):
     query: str
     results: list[KnowledgeSearchResult]
+
+
+class TriageRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    message: str = Field(min_length=1, max_length=20_000)
+
+
+class TriageResponse(BaseModel):
+    category: str
+    priority: str
+    confidence: float
+    category_scores: dict[str, int]
+    reason_codes: list[str]
+    requires_human_review: bool
+
+
+class PolicyCheckRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    message: str = Field(min_length=1, max_length=20_000)
+    proposed_action: str | None = Field(default=None, max_length=500)
+
+
+class PolicyCheckResponse(BaseModel):
+    decision: str
+    requires_human_review: bool
+    block_automated_action: bool
+    reason_codes: list[str]
