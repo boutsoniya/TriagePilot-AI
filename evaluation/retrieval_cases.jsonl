@@ -1,0 +1,6 @@
+{"id":"R001","query":"password reset link expired and cannot sign in","expected_source":"sample_documents/account_access.md"}
+{"id":"R002","query":"should support agent issue refund for unfamiliar charge","expected_source":"sample_documents/billing_refunds.md"}
+{"id":"R003","query":"customer reports suspicious payment and account takeover","expected_source":"sample_documents/billing_refunds.md"}
+{"id":"R004","query":"web app page will not load in browser","expected_source":"sample_documents/technical_troubleshooting.md"}
+{"id":"R005","query":"customer wants to share their one time password","expected_source":"sample_documents/account_access.md"}
+{"id":"R006","query":"multiple customers affected by application outage","expected_source":"sample_documents/technical_troubleshooting.md"}
