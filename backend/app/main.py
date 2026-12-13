@@ -1,11 +1,15 @@
-from fastapi import FastAPI
+from datetime import timezone
+from uuid import UUID, uuid4
 
-from .schemas import TicketAccepted, TicketCreate
+from fastapi import FastAPI, HTTPException, status
+
+from .database import find_ticket, save_ticket
+from .schemas import TicketAccepted, TicketCreate, TicketDetail
 
 app = FastAPI(
     title="TriagePilot AI API",
     description="Ticket intake API for the TriagePilot AI support workflow.",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 
@@ -14,10 +18,35 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "triagepilot-api"}
 
 
-@app.post("/tickets", response_model=TicketAccepted, status_code=202, tags=["tickets"])
+@app.post(
+    "/tickets",
+    response_model=TicketAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["tickets"],
+)
 def create_ticket(ticket: TicketCreate) -> TicketAccepted:
-    """Accept a ticket and return an intake acknowledgement.
+    """Validate and persist a support ticket."""
+    ticket_id = uuid4()
+    received_at = TicketAccepted().received_at
+    save_ticket(ticket_id, ticket, received_at.isoformat())
+    return TicketAccepted(ticket_id=ticket_id, received_at=received_at)
 
-    Persistence and workflow dispatch are intentionally not implemented yet.
-    """
-    return TicketAccepted()
+
+@app.get("/tickets/{ticket_id}", response_model=TicketDetail, tags=["tickets"])
+def get_ticket(ticket_id: UUID) -> TicketDetail:
+    """Fetch a previously accepted ticket by its unique ID."""
+    record = find_ticket(ticket_id)
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ticket not found",
+        )
+    return TicketDetail(
+        ticket_id=record["ticket_id"],
+        subject=record["subject"],
+        message=record["message"],
+        customer_id=record["customer_id"],
+        channel=record["channel"],
+        status=record["status"],
+        received_at=record["received_at"],
+    )
