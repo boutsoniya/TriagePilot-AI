@@ -3,9 +3,12 @@ from uuid import UUID, uuid4
 from fastapi import FastAPI, HTTPException, status
 
 from .database import find_ticket, save_ticket
+from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
 from .triage import check_policy, classify_ticket
 from .schemas import (
+    DraftRequest,
+    DraftResponse,
     KnowledgeDocumentAccepted,
     KnowledgeDocumentCreate,
     KnowledgeSearchRequest,
@@ -106,3 +109,10 @@ def policy_check(request: PolicyCheckRequest) -> PolicyCheckResponse:
     return PolicyCheckResponse(**check_policy(
         request.subject, request.message, request.proposed_action
     ))
+
+
+@app.post("/draft", response_model=DraftResponse, tags=["drafting"])
+def draft_response(request: DraftRequest) -> DraftResponse:
+    """Create a cited, evidence-grounded draft or safely abstain/escalate."""
+    result = create_draft(request.subject, request.message, request.limit)
+    return DraftResponse(**result)
