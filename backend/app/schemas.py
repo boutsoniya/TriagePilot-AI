@@ -134,8 +134,9 @@ class ReviewItem(BaseModel):
     ticket_id: UUID
     subject: str
     customer_id: str
-    draft: str
+    draft: str | None
     citations: list[DraftCitation]
+    review_reason: str | None = None
     status: str
     created_at: datetime
 
