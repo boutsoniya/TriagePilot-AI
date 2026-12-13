@@ -292,7 +292,7 @@ def test_sensitive_ticket_enters_review_queue_without_unsafe_draft(monkeypatch, 
     review = response.json()
     assert review["status"] == "pending"
     assert review["draft"] is None
-    assert "human review" in review["review_reason"].lower()
+    assert "sensitive action" in review["review_reason"].lower()
     approve = client.post(f"/reviews/{review['review_id']}/decision", json={
         "decision": "approve", "reviewer": "agent",
     })
