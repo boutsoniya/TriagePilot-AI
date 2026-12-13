@@ -52,6 +52,11 @@ def initialize_database() -> None:
             )
             """
         )
+        review_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(review_items)")
+        }
+        if "review_reason" not in review_columns:
+            connection.execute("ALTER TABLE review_items ADD COLUMN review_reason TEXT")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS knowledge_documents (
@@ -113,7 +118,7 @@ def create_review_item(review_id: UUID, ticket_id: UUID, draft: str | None, cita
             INSERT INTO review_items (review_id, ticket_id, draft, citations_json, review_reason, status, created_at)
             VALUES (?, ?, ?, ?, ?, 'pending', ?)
             """,
-            (str(review_id), str(ticket_id), draft, citations_json, review_reason, created_at),
+            (str(review_id), str(ticket_id), draft or "", citations_json, review_reason, created_at),
         )
 
 
