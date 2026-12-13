@@ -160,7 +160,7 @@ def get_review_queue(status_filter: str = "pending") -> ReviewQueueResponse:
         ReviewItem(
             review_id=row["review_id"], ticket_id=row["ticket_id"],
             subject=row["subject"], customer_id=row["customer_id"],
-            draft=row["draft"], citations=json.loads(row["citations_json"]),
+            draft=row["draft"] or None, citations=json.loads(row["citations_json"]),
             review_reason=row["review_reason"], status=row["status"], created_at=row["created_at"],
         )
         for row in list_review_items(status_filter)
