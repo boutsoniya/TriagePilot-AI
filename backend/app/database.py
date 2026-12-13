@@ -34,6 +34,26 @@ def initialize_database() -> None:
             )
             """
         )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_documents (
+                document_id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                source TEXT NOT NULL,
+                category TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS knowledge_chunks (
+                chunk_id TEXT PRIMARY KEY,
+                document_id TEXT NOT NULL REFERENCES knowledge_documents(document_id),
+                chunk_index INTEGER NOT NULL,
+                content TEXT NOT NULL
+            )
+            """
+        )
 
 
 def save_ticket(ticket_id: UUID, ticket: TicketCreate, received_at: str) -> None:
