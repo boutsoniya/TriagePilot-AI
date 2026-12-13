@@ -1,0 +1,29 @@
+from datetime import datetime, timezone
+from enum import Enum
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field
+
+
+class TicketChannel(str, Enum):
+    email = "email"
+    web = "web"
+    chat = "chat"
+    api = "api"
+
+
+class TicketStatus(str, Enum):
+    received = "received"
+
+
+class TicketCreate(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    message: str = Field(min_length=1, max_length=20_000)
+    customer_id: str = Field(min_length=1, max_length=100)
+    channel: TicketChannel = TicketChannel.web
+
+
+class TicketAccepted(BaseModel):
+    ticket_id: UUID = Field(default_factory=uuid4)
+    status: TicketStatus = TicketStatus.received
+    received_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
