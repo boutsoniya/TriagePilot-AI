@@ -138,3 +138,64 @@ def test_policy_flags_credentials_for_review():
     body = response.json()
     assert body["requires_human_review"] is True
     assert "credential_or_payment_secret_mentioned" in body["reason_codes"]
+
+
+
+def test_draft_uses_retrieved_evidence_and_returns_citation(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    ingested = client.post(
+        "/knowledge/documents",
+        json={
+            "title": "Invoice download guidance",
+            "source": "help-center/invoices",
+            "category": "billing",
+            "content": "To download an invoice, open the Billing page, select the relevant subscription, and choose Download invoice.",
+        },
+    )
+    assert ingested.status_code == 201
+
+    response = client.post(
+        "/draft",
+        json={
+            "subject": "How can I download my invoice?",
+            "message": "I need a copy of my latest subscription invoice.",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "drafted"
+    assert body["generation_mode"] == "extractive_template"
+    assert "Download invoice" in body["draft"]
+    assert body["citations"][0]["source"] == "help-center/invoices"
+
+
+def test_draft_abstains_when_no_relevant_evidence(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.post(
+        "/draft",
+        json={
+            "subject": "Quantum telescope calibration",
+            "message": "How do I calibrate a quantum telescope?",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "abstained"
+    assert body["draft"] is None
+    assert body["citations"] == []
+
+
+def test_draft_requires_review_for_sensitive_action(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.post(
+        "/draft",
+        json={
+            "subject": "Refund request",
+            "message": "Please issue a refund for my last payment.",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "human_review_required"
+    assert body["draft"] is None
+    assert body["policy"]["block_automated_action"] is True
