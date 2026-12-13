@@ -180,3 +180,17 @@ Copy `.env.example` to `.env` when environment-based integrations are introduced
 ## License
 
 No license has been selected yet. Until one is added, do not assume others have permission to reuse this code.
+
+
+## Human review queue
+
+Persist a ticket, then create a cited draft for a reviewer:
+
+```bash
+curl -X POST http://127.0.0.1:8000/tickets/<ticket_id>/draft
+curl http://127.0.0.1:8000/reviews
+```
+
+A reviewer records one of four decisions with `POST /reviews/<review_id>/decision`: `approve`, `edit`, `reject`, or `escalate`. The edit decision requires `edited_response`; every decision records the reviewer, optional note, and timestamp. A review item can only be decided once. Approved text is recorded as `final_response`, but **is not sent to the customer**. Sensitive tickets are blocked from this draft-creation path and remain in the human-review/escalation path.
+
+This is an API-level review queue, not yet a visual agent dashboard, authenticated reviewer system, or outbound messaging integration. Add authentication and role-based authorization before exposing it beyond a controlled demo.
