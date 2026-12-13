@@ -1,14 +1,24 @@
+import json
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, status
 
-from .database import find_ticket, save_ticket
+from .database import (
+    create_review_item, decide_review_item, find_review_item, find_ticket,
+    list_review_items, save_ticket,
+)
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
 from .triage import check_policy, classify_ticket
 from .schemas import (
     DraftRequest,
     DraftResponse,
+    ReviewDecision,
+    ReviewDecisionRequest,
+    ReviewDecisionResponse,
+    ReviewItem,
+    ReviewQueueResponse,
     KnowledgeDocumentAccepted,
     KnowledgeDocumentCreate,
     KnowledgeSearchRequest,
@@ -116,3 +126,70 @@ def draft_response(request: DraftRequest) -> DraftResponse:
     """Create a cited, evidence-grounded draft or safely abstain/escalate."""
     result = create_draft(request.subject, request.message, request.limit)
     return DraftResponse(**result)
+
+
+@app.post("/tickets/{ticket_id}/draft", response_model=ReviewItem, status_code=status.HTTP_201_CREATED, tags=["reviews"])
+def create_ticket_draft_for_review(ticket_id: UUID) -> ReviewItem:
+    """Create a cited draft for a persisted ticket and place it in the review queue."""
+    ticket = find_ticket(ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    result = create_draft(ticket["subject"], ticket["message"])
+    if result["draft"] is None:
+        raise HTTPException(status_code=409, detail={"status": result["status"], "reason": result["reason"]})
+    review_id = uuid4()
+    created_at = datetime.now(timezone.utc)
+    create_review_item(review_id, ticket_id, result["draft"], json.dumps(result["citations"]), created_at.isoformat())
+    return ReviewItem(
+        review_id=review_id, ticket_id=ticket_id, subject=ticket["subject"],
+        customer_id=ticket["customer_id"], draft=result["draft"],
+        citations=result["citations"], status="pending", created_at=created_at,
+    )
+
+
+@app.get("/reviews", response_model=ReviewQueueResponse, tags=["reviews"])
+def get_review_queue(status_filter: str = "pending") -> ReviewQueueResponse:
+    """List review items by status."""
+    allowed = {"pending", "approve", "edit", "reject", "escalate"}
+    if status_filter not in allowed:
+        raise HTTPException(status_code=422, detail="Unsupported review status")
+    items = [
+        ReviewItem(
+            review_id=row["review_id"], ticket_id=row["ticket_id"],
+            subject=row["subject"], customer_id=row["customer_id"],
+            draft=row["draft"], citations=json.loads(row["citations_json"]),
+            status=row["status"], created_at=row["created_at"],
+        )
+        for row in list_review_items(status_filter)
+    ]
+    return ReviewQueueResponse(items=items)
+
+
+@app.post("/reviews/{review_id}/decision", response_model=ReviewDecisionResponse, tags=["reviews"])
+def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDecisionResponse:
+    """Record a reviewer decision; approval does not send a customer message."""
+    existing = find_review_item(review_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Review item not found")
+    if existing["status"] != "pending":
+        raise HTTPException(status_code=409, detail="Review item has already been decided")
+    if request.decision == ReviewDecision.edit and not request.edited_response:
+        raise HTTPException(status_code=422, detail="edited_response is required for edit")
+    final_response = (
+        request.edited_response if request.decision == ReviewDecision.edit
+        else existing["draft"] if request.decision == ReviewDecision.approve
+        else None
+    )
+    decided_at = datetime.now(timezone.utc)
+    updated = decide_review_item(
+        review_id, request.decision.value, request.reviewer,
+        final_response, request.note, decided_at.isoformat(),
+    )
+    if updated is None:
+        raise HTTPException(status_code=409, detail="Review item has already been decided")
+    return ReviewDecisionResponse(
+        review_id=review_id, ticket_id=updated["ticket_id"],
+        status=updated["status"], decision=updated["decision"],
+        reviewer=updated["reviewer"], final_response=updated["final_response"],
+        note=updated["note"], decided_at=updated["decided_at"],
+    )
