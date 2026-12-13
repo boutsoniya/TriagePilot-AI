@@ -36,6 +36,23 @@ def initialize_database() -> None:
         )
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS review_items (
+                review_id TEXT PRIMARY KEY,
+                ticket_id TEXT NOT NULL REFERENCES tickets(ticket_id),
+                draft TEXT NOT NULL,
+                citations_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL,
+                decision TEXT,
+                reviewer TEXT,
+                final_response TEXT,
+                note TEXT,
+                decided_at TEXT
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS knowledge_documents (
                 document_id TEXT PRIMARY KEY,
                 title TEXT NOT NULL,
@@ -85,3 +102,63 @@ def find_ticket(ticket_id: UUID) -> dict | None:
             (str(ticket_id),),
         ).fetchone()
     return dict(row) if row else None
+
+
+def create_review_item(review_id: UUID, ticket_id: UUID, draft: str, citations_json: str, created_at: str) -> None:
+    initialize_database()
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO review_items (review_id, ticket_id, draft, citations_json, status, created_at)
+            VALUES (?, ?, ?, ?, 'pending', ?)
+            """,
+            (str(review_id), str(ticket_id), draft, citations_json, created_at),
+        )
+
+
+def list_review_items(status_filter: str = "pending") -> list[dict]:
+    initialize_database()
+    with get_connection() as connection:
+        rows = connection.execute(
+            """
+            SELECT r.*, t.subject, t.customer_id
+            FROM review_items r JOIN tickets t ON t.ticket_id = r.ticket_id
+            WHERE r.status = ?
+            ORDER BY r.created_at ASC
+            """,
+            (status_filter,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def find_review_item(review_id: UUID) -> dict | None:
+    initialize_database()
+    with get_connection() as connection:
+        row = connection.execute(
+            """
+            SELECT r.*, t.subject, t.customer_id
+            FROM review_items r JOIN tickets t ON t.ticket_id = r.ticket_id
+            WHERE r.review_id = ?
+            """,
+            (str(review_id),),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def decide_review_item(
+    review_id: UUID, decision: str, reviewer: str,
+    final_response: str | None, note: str | None, decided_at: str,
+) -> dict | None:
+    initialize_database()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE review_items
+            SET status = ?, decision = ?, reviewer = ?, final_response = ?, note = ?, decided_at = ?
+            WHERE review_id = ? AND status = 'pending'
+            """,
+            (decision, decision, reviewer, final_response, note, decided_at, str(review_id)),
+        )
+        if cursor.rowcount != 1:
+            return None
+    return find_review_item(review_id)
