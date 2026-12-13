@@ -1,0 +1,139 @@
+"""Streamlit operator console for the TriagePilot human review API.
+
+Set TRIAGEPILOT_API_URL to the FastAPI base URL before launching.
+This demo UI records reviewer decisions; it never sends customer messages.
+"""
+import os
+
+import requests
+import streamlit as st
+
+API_URL = os.getenv("TRIAGEPILOT_API_URL", "http://127.0.0.1:8000").rstrip("/")
+TIMEOUT_SECONDS = 15
+
+st.set_page_config(page_title="TriagePilot | Review Desk", page_icon="🧭", layout="wide")
+st.title("TriagePilot — Review Desk")
+st.caption("Inspect evidence-backed drafts. Human decisions stay in control.")
+st.warning(
+    "Demo mode: this dashboard has no authentication or role-based access. "
+    "Approval records a decision only; it does not send a customer message."
+)
+
+
+def api_get(path: str):
+    response = requests.get(f"{API_URL}{path}", timeout=TIMEOUT_SECONDS)
+    response.raise_for_status()
+    return response.json()
+
+
+def api_post(path: str, payload: dict):
+    response = requests.post(
+        f"{API_URL}{path}", json=payload, timeout=TIMEOUT_SECONDS
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+with st.sidebar:
+    st.subheader("Connection")
+    st.code(API_URL)
+    if st.button("Check API health", use_container_width=True):
+        try:
+            health = api_get("/health")
+            st.success(f"API: {health['status']}")
+        except requests.RequestException as exc:
+            st.error(f"API unavailable: {exc}")
+
+st.subheader("Pending reviews")
+try:
+    queue = api_get("/reviews?status_filter=pending")["items"]
+except requests.RequestException as exc:
+    st.error(f"Could not load the review queue: {exc}")
+    st.info("Start the FastAPI backend and verify TRIAGEPILOT_API_URL.")
+    st.stop()
+
+if not queue:
+    st.success("No pending reviews. New drafts will appear here.")
+    st.stop()
+
+st.caption(f"{len(queue)} item(s) waiting for a decision.")
+labels = {
+    item["review_id"]: f"{item['subject']} · {item['customer_id']}"
+    for item in queue
+}
+selected_id = st.selectbox(
+    "Select a ticket",
+    options=list(labels),
+    format_func=lambda review_id: labels[review_id],
+)
+selected = next(item for item in queue if item["review_id"] == selected_id)
+
+left, right = st.columns([1, 1], gap="large")
+with left:
+    st.markdown("#### Ticket")
+    st.write(f"**Subject:** {selected['subject']}")
+    st.write(f"**Customer:** {selected['customer_id']}")
+    st.write(f"**Ticket ID:** `{selected['ticket_id']}`")
+    st.markdown("#### Evidence")
+    for index, citation in enumerate(selected["citations"], start=1):
+        with st.expander(
+            f"{index}. {citation['title']} · score {citation['score']:.2f}",
+            expanded=True,
+        ):
+            st.write(f"**Source:** {citation['source']}")
+            st.write(f"**Chunk:** `{citation['chunk_id']}`")
+
+with right:
+    st.markdown("#### Proposed response")
+    st.text_area(
+        "Draft (read-only preview)",
+        value=selected["draft"],
+        height=300,
+        disabled=True,
+        label_visibility="collapsed",
+    )
+
+st.divider()
+st.markdown("#### Record your decision")
+reviewer = st.text_input("Reviewer identifier", placeholder="e.g. support-agent-01")
+note = st.text_input("Review note (optional)")
+edited = st.text_area("Edited response (required only when choosing Edit)", height=130)
+
+c1, c2, c3, c4 = st.columns(4)
+actions = [
+    (c1, "Approve", "approve", None),
+    (c2, "Save edit", "edit", edited),
+    (c3, "Reject", "reject", None),
+    (c4, "Escalate", "escalate", None),
+]
+for column, label, decision, edited_response in actions:
+    with column:
+        if st.button(label, use_container_width=True, type="primary" if decision == "approve" else "secondary"):
+            if not reviewer.strip():
+                st.error("Enter a reviewer identifier before recording a decision.")
+            elif decision == "edit" and not edited.strip():
+                st.error("Enter the revised response before saving an edit.")
+            else:
+                payload = {
+                    "decision": decision,
+                    "reviewer": reviewer.strip(),
+                    "note": note.strip() or None,
+                }
+                if decision == "edit":
+                    payload["edited_response"] = edited.strip()
+                try:
+                    result = api_post(
+                        f"/reviews/{selected_id}/decision", payload
+                    )
+                    st.success(
+                        f"Decision recorded: {result['decision']} "
+                        f"by {result['reviewer']}."
+                    )
+                    st.rerun()
+                except requests.HTTPError as exc:
+                    detail = exc.response.text if exc.response is not None else str(exc)
+                    st.error(f"Could not record decision: {detail}")
+                except requests.RequestException as exc:
+                    st.error(f"API request failed: {exc}")
+
+st.caption("Every decision is persisted with reviewer, timestamp, and optional note.")
