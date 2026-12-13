@@ -16,7 +16,9 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Validated ticket intake with Pydantic.
 - SQLite persistence for accepted tickets.
 - Ticket retrieval by UUID.
-- Automated API tests for the current endpoints.
+- Explainable rule-based triage and deterministic policy checks.
+- Evidence-grounded draft endpoint with source citations and safe abstention.
+- Automated API tests for the current endpoints (execution status not yet verified).
 
 ## MVP workflow (planned)
 
@@ -129,6 +131,18 @@ curl -X POST http://127.0.0.1:8000/policy/check -H "Content-Type: application/js
 
 These rules are conservative and require evaluation against a larger labeled dataset before production use.
 
+## Evidence-grounded drafting
+
+Create a draft from an incoming support question:
+
+```bash
+curl -X POST http://127.0.0.1:8000/draft -H "Content-Type: application/json" -d '{"subject":"How can I download my invoice?","message":"I need a copy of my latest subscription invoice."}'
+```
+
+The response includes a status, draft text, triage and policy decisions, and citations pointing to the exact retrieved knowledge-base chunks. If no sufficiently relevant evidence is found, the API returns `abstained` with no draft. Sensitive actions, security signals, and possible credential disclosures return `human_review_required` with no draft.
+
+**Important:** this milestone uses a deterministic extractive template, not an LLM. It does not invent an answer, send a message, issue refunds, or change accounts. A model adapter and human approval workflow remain future work.
+
 ## Example API request
 
 ```bash
@@ -153,9 +167,9 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Establish architecture and evaluation approach.
 - [x] Implement ticket intake API and local SQLite persistence.
 - [ ] Add synthetic knowledge documents and ingestion.
-- [ ] Implement retrieval and evidence-grounded drafting.
+- [x] Implement lexical retrieval and evidence-grounded extractive drafting with citations and abstention.
 - [ ] Orchestrate triage and drafting in n8n.
-- [ ] Add policy checks and human approval.
+- [x] Add deterministic policy checks; human approval UI and workflow remain pending.
 - [ ] Build golden dataset and evaluation report.
 - [ ] Build operator dashboard and deployment.
 
