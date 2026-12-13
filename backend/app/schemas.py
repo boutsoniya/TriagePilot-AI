@@ -96,3 +96,27 @@ class PolicyCheckResponse(BaseModel):
     requires_human_review: bool
     block_automated_action: bool
     reason_codes: list[str]
+
+
+class DraftRequest(BaseModel):
+    subject: str = Field(min_length=1, max_length=300)
+    message: str = Field(min_length=1, max_length=20_000)
+    limit: int = Field(default=3, ge=1, le=10)
+
+
+class DraftCitation(BaseModel):
+    chunk_id: UUID
+    document_id: UUID
+    title: str
+    source: str
+    score: float
+
+
+class DraftResponse(BaseModel):
+    status: str
+    reason: str
+    generation_mode: str
+    draft: str | None
+    citations: list[DraftCitation]
+    triage: TriageResponse
+    policy: PolicyCheckResponse
