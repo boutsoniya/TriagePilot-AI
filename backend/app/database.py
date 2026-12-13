@@ -39,8 +39,9 @@ def initialize_database() -> None:
             CREATE TABLE IF NOT EXISTS review_items (
                 review_id TEXT PRIMARY KEY,
                 ticket_id TEXT NOT NULL REFERENCES tickets(ticket_id),
-                draft TEXT NOT NULL,
+                draft TEXT,
                 citations_json TEXT NOT NULL,
+                review_reason TEXT,
                 status TEXT NOT NULL DEFAULT 'pending',
                 created_at TEXT NOT NULL,
                 decision TEXT,
@@ -104,15 +105,15 @@ def find_ticket(ticket_id: UUID) -> dict | None:
     return dict(row) if row else None
 
 
-def create_review_item(review_id: UUID, ticket_id: UUID, draft: str, citations_json: str, created_at: str) -> None:
+def create_review_item(review_id: UUID, ticket_id: UUID, draft: str | None, citations_json: str, review_reason: str | None, created_at: str) -> None:
     initialize_database()
     with get_connection() as connection:
         connection.execute(
             """
-            INSERT INTO review_items (review_id, ticket_id, draft, citations_json, status, created_at)
-            VALUES (?, ?, ?, ?, 'pending', ?)
+            INSERT INTO review_items (review_id, ticket_id, draft, citations_json, review_reason, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'pending', ?)
             """,
-            (str(review_id), str(ticket_id), draft, citations_json, created_at),
+            (str(review_id), str(ticket_id), draft, citations_json, review_reason, created_at),
         )
 
 
