@@ -4,11 +4,16 @@ from fastapi import FastAPI, HTTPException, status
 
 from .database import find_ticket, save_ticket
 from .knowledge import ingest_document, search_knowledge
+from .triage import check_policy, classify_ticket
 from .schemas import (
     KnowledgeDocumentAccepted,
     KnowledgeDocumentCreate,
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
+    PolicyCheckRequest,
+    PolicyCheckResponse,
+    TriageRequest,
+    TriageResponse,
     TicketAccepted,
     TicketCreate,
     TicketDetail,
@@ -86,3 +91,18 @@ def retrieve_knowledge(request: KnowledgeSearchRequest) -> KnowledgeSearchRespon
     """Return ranked passages with source metadata for a support query."""
     results = search_knowledge(request.query, request.limit)
     return KnowledgeSearchResponse(query=request.query, results=results)
+
+
+
+@app.post("/triage", response_model=TriageResponse, tags=["triage"])
+def triage_ticket(request: TriageRequest) -> TriageResponse:
+    """Return explainable baseline classification and priority signals."""
+    return TriageResponse(**classify_ticket(request.subject, request.message))
+
+
+@app.post("/policy/check", response_model=PolicyCheckResponse, tags=["policy"])
+def policy_check(request: PolicyCheckRequest) -> PolicyCheckResponse:
+    """Apply deterministic safety rules before any workflow action."""
+    return PolicyCheckResponse(**check_policy(
+        request.subject, request.message, request.proposed_action
+    ))
