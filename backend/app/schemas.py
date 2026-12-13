@@ -27,3 +27,10 @@ class TicketAccepted(BaseModel):
     ticket_id: UUID = Field(default_factory=uuid4)
     status: TicketStatus = TicketStatus.received
     received_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TicketDetail(TicketAccepted):
+    subject: str
+    message: str
+    customer_id: str
+    channel: TicketChannel
