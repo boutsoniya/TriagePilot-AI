@@ -120,3 +120,43 @@ class DraftResponse(BaseModel):
     citations: list[DraftCitation]
     triage: TriageResponse
     policy: PolicyCheckResponse
+
+
+class ReviewDecision(str, Enum):
+    approve = "approve"
+    edit = "edit"
+    reject = "reject"
+    escalate = "escalate"
+
+
+class ReviewItem(BaseModel):
+    review_id: UUID
+    ticket_id: UUID
+    subject: str
+    customer_id: str
+    draft: str
+    citations: list[DraftCitation]
+    status: str
+    created_at: datetime
+
+
+class ReviewQueueResponse(BaseModel):
+    items: list[ReviewItem]
+
+
+class ReviewDecisionRequest(BaseModel):
+    decision: ReviewDecision
+    reviewer: str = Field(min_length=1, max_length=100)
+    edited_response: str | None = Field(default=None, max_length=20_000)
+    note: str | None = Field(default=None, max_length=2_000)
+
+
+class ReviewDecisionResponse(BaseModel):
+    review_id: UUID
+    ticket_id: UUID
+    status: str
+    decision: ReviewDecision
+    reviewer: str
+    final_response: str | None
+    note: str | None
+    decided_at: datetime
