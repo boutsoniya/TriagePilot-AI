@@ -85,6 +85,34 @@ Run tests from the repository root:
 python -m pytest backend/tests -q
 ```
 
+## Knowledge-base retrieval
+
+The MVP includes a deterministic lexical retrieval baseline and three synthetic help-centre documents.
+
+Load the sample documents into the local SQLite database:
+
+```bash
+python -m backend.scripts.seed_knowledge
+```
+
+Add another approved document:
+
+```bash
+curl -X POST http://127.0.0.1:8000/knowledge/documents ^
+  -H "Content-Type: application/json" ^
+  -d "{\"title\":\"Password reset\",\"source\":\"help-center/password-reset\",\"category\":\"account_access\",\"content\":\"If a reset link expires, request a new link from the official sign-in page.\"}"
+```
+
+Search for evidence:
+
+```bash
+curl -X POST http://127.0.0.1:8000/knowledge/search ^
+  -H "Content-Type: application/json" ^
+  -d "{\"query\":\"password reset link expired\",\"limit\":5}"
+```
+
+Results include passage text, source metadata, matched terms, and a lexical overlap score. This is a transparent baseline, not semantic similarity; embedding retrieval will be evaluated against it before adoption.
+
 ## Example API request
 
 ```bash
