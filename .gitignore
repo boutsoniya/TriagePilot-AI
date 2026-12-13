@@ -16,14 +16,20 @@ env/
 *.pem
 *.key
 
+# Local database and runtime data
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
 # Editors / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 
-# Runtime artifacts
-*.log
+# Test/build artifacts
 .coverage
 htmlcov/
 dist/
