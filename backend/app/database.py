@@ -110,6 +110,54 @@ def initialize_database() -> None:
 
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS workflow_executions (
+                execution_id TEXT PRIMARY KEY,
+                tenant_id TEXT NOT NULL,
+                ticket_id TEXT NOT NULL UNIQUE REFERENCES tickets(ticket_id),
+                status TEXT NOT NULL DEFAULT 'running',
+                current_stage TEXT NOT NULL DEFAULT 'intake',
+                retry_count INTEGER NOT NULL DEFAULT 0,
+                started_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                completed_at TEXT,
+                error_code TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_workflow_tenant_updated ON workflow_executions(tenant_id, updated_at)"
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS workflow_stage_events (
+                event_id TEXT PRIMARY KEY,
+                execution_id TEXT NOT NULL REFERENCES workflow_executions(execution_id),
+                tenant_id TEXT NOT NULL,
+                stage TEXT NOT NULL,
+                status TEXT NOT NULL,
+                attempt INTEGER NOT NULL DEFAULT 1,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                duration_ms INTEGER,
+                error_code TEXT
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_workflow_events_execution ON workflow_stage_events(tenant_id, execution_id)"
+        )
+        connection.execute(
+            """CREATE TRIGGER IF NOT EXISTS workflow_stage_events_no_update
+               BEFORE UPDATE ON workflow_stage_events
+               BEGIN SELECT RAISE(ABORT, 'workflow stage events are immutable'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER IF NOT EXISTS workflow_stage_events_no_delete
+               BEFORE DELETE ON workflow_stage_events
+               BEGIN SELECT RAISE(ABORT, 'workflow stage events are immutable'); END"""
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS audit_events (
                 event_id TEXT PRIMARY KEY,
                 tenant_id TEXT NOT NULL,
@@ -405,3 +453,121 @@ def list_audit_events(
     with get_connection() as connection:
         rows = connection.execute(query, parameters).fetchall()
     return [dict(row) for row in rows]
+
+
+def create_workflow_execution(
+    execution_id: UUID, ticket_id: UUID, tenant_id: str, created_at: str,
+) -> None:
+    """Create a workflow trace and its successful intake stage."""
+    initialize_database()
+    with get_connection() as connection:
+        connection.execute(
+            """INSERT INTO workflow_executions
+               (execution_id, tenant_id, ticket_id, status, current_stage, started_at, updated_at)
+               VALUES (?, ?, ?, 'running', 'intake', ?, ?)""",
+            (str(execution_id), tenant_id, str(ticket_id), created_at, created_at),
+        )
+        connection.execute(
+            """INSERT INTO workflow_stage_events
+               (event_id, execution_id, tenant_id, stage, status, attempt, started_at, completed_at, duration_ms)
+               VALUES (?, ?, ?, 'intake', 'succeeded', 1, ?, ?, 0)""",
+            (str(UUID(int=execution_id.int ^ 1)), str(execution_id), tenant_id, created_at, created_at),
+        )
+
+
+def record_workflow_stage(
+    execution_id: UUID, tenant_id: str, stage: str, stage_status: str,
+    occurred_at: str, error_code: str | None = None,
+) -> dict | None:
+    """Append a stage attempt and update its execution summary atomically."""
+    initialize_database()
+    with get_connection() as connection:
+        execution = connection.execute(
+            "SELECT * FROM workflow_executions WHERE execution_id = ? AND tenant_id = ?",
+            (str(execution_id), tenant_id),
+        ).fetchone()
+        if execution is None:
+            return None
+        prior = connection.execute(
+            """SELECT attempt, started_at FROM workflow_stage_events
+               WHERE execution_id = ? AND stage = ? ORDER BY rowid DESC LIMIT 1""",
+            (str(execution_id), stage),
+        ).fetchone()
+        if stage_status == "started":
+            if prior and prior["status"] == "started":
+                raise ValueError("This stage already has an active attempt")
+            attempt = (prior["attempt"] if prior else 0) + 1
+            connection.execute(
+                """INSERT INTO workflow_stage_events
+                   (event_id, execution_id, tenant_id, stage, status, attempt, started_at)
+                   VALUES (?, ?, ?, ?, 'started', ?, ?)""",
+                (str(UUID(int=UUID(str(execution_id)).int ^ __import__('uuid').uuid4().int)), str(execution_id), tenant_id, stage, attempt, occurred_at),
+            )
+            connection.execute(
+                """UPDATE workflow_executions SET status='running', current_stage=?,
+                   retry_count=retry_count + ?, updated_at=?, completed_at=NULL, error_code=NULL
+                   WHERE execution_id=? AND tenant_id=?""",
+                (stage, 1 if attempt > 1 else 0, occurred_at, str(execution_id), tenant_id),
+            )
+        else:
+            if not prior or prior["status"] != "started":
+                raise ValueError("A stage must be started before it can finish")
+            started_at = prior["started_at"]
+            from datetime import datetime
+            elapsed = max(0, int((datetime.fromisoformat(occurred_at) - datetime.fromisoformat(started_at)).total_seconds() * 1000))
+            connection.execute(
+                """INSERT INTO workflow_stage_events
+                   (event_id, execution_id, tenant_id, stage, status, attempt, started_at, completed_at, duration_ms, error_code)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (str(__import__('uuid').uuid4()), str(execution_id), tenant_id, stage, stage_status, prior["attempt"], started_at, occurred_at, elapsed, error_code),
+            )
+            terminal = stage_status == "succeeded" and stage == "resolution"
+            failed = stage_status == "failed"
+            connection.execute(
+                """UPDATE workflow_executions SET status=?, current_stage=?, updated_at=?,
+                   completed_at=?, error_code=? WHERE execution_id=? AND tenant_id=?""",
+                ("failed" if failed else "completed" if terminal else "running",
+                 stage, occurred_at, occurred_at if failed or terminal else None,
+                 error_code if failed else None, str(execution_id), tenant_id),
+            )
+        row = connection.execute(
+            "SELECT * FROM workflow_executions WHERE execution_id=? AND tenant_id=?",
+            (str(execution_id), tenant_id),
+        ).fetchone()
+    return dict(row)
+
+
+def get_workflow_execution(execution_id: UUID, tenant_id: str) -> dict | None:
+    initialize_database()
+    with get_connection() as connection:
+        execution = connection.execute(
+            "SELECT * FROM workflow_executions WHERE execution_id=? AND tenant_id=?",
+            (str(execution_id), tenant_id),
+        ).fetchone()
+        if execution is None:
+            return None
+        events = connection.execute(
+            """SELECT stage, status, attempt, started_at, completed_at, duration_ms, error_code
+               FROM workflow_stage_events WHERE execution_id=? AND tenant_id=? ORDER BY rowid""",
+            (str(execution_id), tenant_id),
+        ).fetchall()
+    result = dict(execution)
+    result["events"] = [dict(event) for event in events]
+    return result
+
+
+def get_workflow_metrics(tenant_id: str) -> dict:
+    initialize_database()
+    with get_connection() as connection:
+        rows = connection.execute(
+            """SELECT status, COUNT(*) AS count FROM workflow_executions
+               WHERE tenant_id=? GROUP BY status""", (tenant_id,)
+        ).fetchall()
+        failures = connection.execute(
+            """SELECT stage, error_code, COUNT(*) AS count FROM workflow_stage_events
+               WHERE tenant_id=? AND status='failed' GROUP BY stage, error_code""", (tenant_id,)
+        ).fetchall()
+    return {
+        "executions_by_status": {row["status"]: row["count"] for row in rows},
+        "failures_by_stage": [dict(row) for row in failures],
+    }
