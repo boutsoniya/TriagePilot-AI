@@ -74,6 +74,24 @@ def initialize_database() -> None:
         }
         if "review_reason" not in review_columns:
             connection.execute("ALTER TABLE review_items ADD COLUMN review_reason TEXT")
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS outbound_messages (
+                outbox_id TEXT PRIMARY KEY,
+                review_id TEXT NOT NULL UNIQUE REFERENCES review_items(review_id),
+                ticket_id TEXT NOT NULL REFERENCES tickets(ticket_id),
+                customer_id TEXT NOT NULL,
+                message TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                delivery_mode TEXT NOT NULL DEFAULT 'simulated',
+                created_at TEXT NOT NULL,
+                delivered_at TEXT,
+                delivered_by TEXT,
+                delivery_note TEXT
+            )
+            """
+        )
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS knowledge_documents (
@@ -241,5 +259,59 @@ def set_ticket_resolution(
             return None
         row = connection.execute(
             "SELECT * FROM tickets WHERE ticket_id = ?", (str(ticket_id),)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def create_outbox_item(
+    outbox_id: UUID, review_id: UUID, ticket_id: UUID,
+    customer_id: str, message: str, created_at: str,
+) -> dict:
+    """Create one queued outbox item per approved review; never contacts a provider."""
+    initialize_database()
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO outbound_messages
+            (outbox_id, review_id, ticket_id, customer_id, message, status,
+             delivery_mode, created_at)
+            VALUES (?, ?, ?, ?, ?, 'queued', 'simulated', ?)
+            """,
+            (str(outbox_id), str(review_id), str(ticket_id), customer_id, message, created_at),
+        )
+        row = connection.execute(
+            "SELECT * FROM outbound_messages WHERE review_id = ?", (str(review_id),)
+        ).fetchone()
+    return dict(row)
+
+
+def list_outbox_items(status_filter: str = "queued") -> list[dict]:
+    initialize_database()
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT * FROM outbound_messages WHERE status = ? ORDER BY created_at ASC",
+            (status_filter,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def simulate_outbox_delivery(
+    outbox_id: UUID, delivered_by: str, note: str | None, delivered_at: str,
+) -> dict | None:
+    """Mark a queued item as delivered in simulation mode only."""
+    initialize_database()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE outbound_messages
+            SET status = 'delivered', delivered_at = ?, delivered_by = ?, delivery_note = ?
+            WHERE outbox_id = ? AND status = 'queued' AND delivery_mode = 'simulated'
+            """,
+            (delivered_at, delivered_by, note, str(outbox_id)),
+        )
+        if cursor.rowcount != 1:
+            return None
+        row = connection.execute(
+            "SELECT * FROM outbound_messages WHERE outbox_id = ?", (str(outbox_id),)
         ).fetchone()
     return dict(row) if row else None
