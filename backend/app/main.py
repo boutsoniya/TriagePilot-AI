@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, status
 
 from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
-    list_review_items, save_ticket, get_review_metrics,
+    list_review_items, save_ticket, get_review_metrics, set_ticket_resolution,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -31,6 +31,8 @@ from .schemas import (
     TicketCreate,
     TicketDetail,
     MetricsSummary,
+    TicketResolutionRequest,
+    TicketResolutionResponse,
 )
 
 app = FastAPI(
@@ -73,6 +75,10 @@ def get_ticket(ticket_id: UUID) -> TicketDetail:
         channel=record["channel"],
         status=record["status"],
         received_at=record["received_at"],
+        resolution_status=record.get("resolution_status", "open"),
+        resolution_note=record.get("resolution_note"),
+        resolved_by=record.get("resolved_by"),
+        resolved_at=record.get("resolved_at"),
     )
 
 
@@ -226,4 +232,32 @@ def metrics_summary() -> MetricsSummary:
         edit_rate=rate(edits),
         rejection_rate=rate(rejections),
         escalation_rate=rate(escalations),
+        open_tickets=metrics["tickets_total"] - metrics["resolved_tickets"],
+        resolved_tickets=metrics["resolved_tickets"],
+        resolution_rate=round(metrics["resolved_tickets"] / metrics["tickets_total"], 3) if metrics["tickets_total"] else 0.0,
+    )
+
+
+@app.post(
+    "/tickets/{ticket_id}/resolution",
+    response_model=TicketResolutionResponse,
+    tags=["tickets"],
+)
+def record_ticket_resolution(
+    ticket_id: UUID, request: TicketResolutionRequest
+) -> TicketResolutionResponse:
+    """Record an explicit agent-confirmed resolution outcome; this does not send a message."""
+    resolved_at = datetime.now(timezone.utc).isoformat() if request.resolved else None
+    updated = set_ticket_resolution(
+        ticket_id, request.resolved, request.resolved_by,
+        request.note, resolved_at,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return TicketResolutionResponse(
+        ticket_id=ticket_id,
+        resolution_status=updated["resolution_status"],
+        resolution_note=updated["resolution_note"],
+        resolved_by=updated["resolved_by"],
+        resolved_at=updated["resolved_at"],
     )
