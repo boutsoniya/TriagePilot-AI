@@ -13,6 +13,8 @@ def configure_test_tokens(monkeypatch):
         "test-admin-token": {"subject": "test-admin", "role": "admin", "tenant_id": "tenant-alpha"},
         "test-reviewer-token": {"subject": "verified-reviewer", "role": "reviewer", "tenant_id": "tenant-alpha"},
         "test-viewer-token": {"subject": "read-only-viewer", "role": "viewer", "tenant_id": "tenant-alpha"},
+        "test-beta-token": {"subject": "beta-admin", "role": "admin", "tenant_id": "tenant-beta"},
+        "test-integration-token": {"subject": "integration-a", "role": "integration", "tenant_id": "tenant-alpha"},
     }))
 
 
@@ -580,3 +582,57 @@ def test_reviewer_identity_comes_from_verified_token_not_request_body(monkeypatc
     )
     assert response.status_code == 200
     assert response.json()["reviewer"] == "verified-reviewer"
+
+
+
+def test_ticket_records_are_isolated_between_tenants(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Tenant alpha ticket",
+        "message": "I need help with my account.",
+        "customer_id": "alpha-customer",
+    })
+    assert created.status_code == 202
+    ticket_id = created.json()["ticket_id"]
+
+    beta = client.get(
+        f"/tickets/{ticket_id}",
+        headers={"Authorization": "Bearer test-beta-token"},
+    )
+    assert beta.status_code == 404
+
+    alpha = client.get(f"/tickets/{ticket_id}")
+    assert alpha.status_code == 200
+
+
+def test_knowledge_search_is_isolated_between_tenants(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    ingested = client.post("/knowledge/documents", json={
+        "title": "Alpha billing policy",
+        "source": "alpha/help/billing",
+        "content": "Alpha customers can download invoices from Billing settings.",
+    })
+    assert ingested.status_code == 201
+
+    alpha_results = client.post("/knowledge/search", json={"query": "download invoices"})
+    beta_results = client.post(
+        "/knowledge/search",
+        headers={"Authorization": "Bearer test-beta-token"},
+        json={"query": "download invoices"},
+    )
+    assert alpha_results.status_code == 200
+    assert alpha_results.json()["results"]
+    assert beta_results.status_code == 200
+    assert beta_results.json()["results"] == []
+
+
+def test_integration_role_can_create_tickets_but_cannot_read_operator_queue(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    headers = {"Authorization": "Bearer test-integration-token"}
+    created = client.post("/tickets", headers=headers, json={
+        "subject": "API intake",
+        "message": "Need help with an invoice.",
+        "customer_id": "integration-customer",
+    })
+    assert created.status_code == 202
+    assert client.get("/reviews", headers=headers).status_code == 403
