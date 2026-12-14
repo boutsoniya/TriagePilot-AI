@@ -35,3 +35,13 @@ The workflow is exported inactive and contains no credentials or secrets. The hu
 - Draft text is an extractive template grounded in retrieved passages.
 - Human review is signalled but not yet captured as an approve/edit/reject decision.
 - Add authentication between n8n and the API before using this beyond a local demo.
+
+
+## Tenant integration authentication
+
+The exported workflow now sends a bearer token on ticket intake and draft-generation requests. Configure these n8n environment variables before activating it:
+
+- `TRIAGEPILOT_API_URL`: base URL of the FastAPI service.
+- `TRIAGEPILOT_API_TOKEN`: a dedicated `integration` role token for the tenant, with `subject`, `role`, and `tenant_id` configured in the API's `TRIAGEPILOT_API_TOKENS`.
+
+Use a different integration token per tenant. The integration role can create tickets and generate tenant-scoped drafts but cannot access reviewer queues or make reviewer decisions. Keep the workflow inactive until these values are configured.
