@@ -225,7 +225,14 @@ def get_review_metrics() -> dict:
         resolved_total = connection.execute(
             "SELECT COUNT(*) AS count FROM tickets WHERE resolution_status = 'resolved'"
         ).fetchone()["count"]
+    with get_connection() as connection:
+        outbox_rows = connection.execute(
+            "SELECT status, COUNT(*) AS count FROM outbound_messages GROUP BY status"
+        ).fetchall()
+    outbox_by_status = {row["status"]: row["count"] for row in outbox_rows}
     return {
+        "queued_outbound": outbox_by_status.get("queued", 0),
+        "simulated_deliveries": outbox_by_status.get("delivered", 0),
         "tickets_total": ticket_total,
         "resolved_tickets": resolved_total,
         "reviews_total": review_total,
