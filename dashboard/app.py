@@ -47,12 +47,14 @@ with st.sidebar:
 st.subheader("Operations snapshot")
 try:
     metrics = api_get("/metrics/summary")
-    m1, m2, m3, m4, m5 = st.columns(5)
+    m1, m2, m3, m4, m5, m6, m7 = st.columns(7)
     m1.metric("Tickets received", metrics["tickets_total"])
     m2.metric("Pending reviews", metrics["pending_reviews"])
     m3.metric("Approval rate", f'{metrics["approval_rate"]:.0%}')
     m4.metric("Escalations", metrics["reviews_by_status"].get("escalate", 0))
     m5.metric("Resolution rate", "{}%".format(round(metrics["resolution_rate"] * 100)))
+    m6.metric("Replies queued", metrics["queued_outbound"])
+    m7.metric("Simulated deliveries", metrics["simulated_deliveries"])
     st.caption(
         f'{metrics["decided_reviews"]} of {metrics["reviews_total"]} review items decided · '
         f'Edit rate {metrics["edit_rate"]:.0%} · Rejection rate {metrics["rejection_rate"]:.0%}'
