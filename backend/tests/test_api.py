@@ -429,12 +429,13 @@ def test_ticket_resolution_is_separate_from_review_approval(monkeypatch, tmp_pat
     })
     assert resolved.status_code == 200
     assert resolved.json()["resolution_status"] == "resolved"
-    assert resolved.json()["resolved_by"] == "support-agent-01"
+    assert resolved.json()["resolved_by"] == "test-admin"
     assert resolved.json()["resolved_at"] is not None
 
     detail = client.get(f"/tickets/{ticket_id}").json()
     assert detail["resolution_status"] == "resolved"
     assert detail["resolution_note"] == "Customer confirmed invoice is now accessible."
+    assert detail["resolved_by"] == "test-admin"
 
     metrics = client.get("/metrics/summary").json()
     assert metrics["tickets_total"] == 1
