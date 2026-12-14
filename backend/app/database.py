@@ -383,19 +383,25 @@ def append_audit_event(
 
 def list_audit_events(
     tenant_id: str, limit: int = 50, action_filter: str | None = None,
+    resource_type: str | None = None, resource_id: str | None = None,
 ) -> list[dict]:
     initialize_database()
+    clauses = ["tenant_id = ?"]
+    parameters: list = [tenant_id]
+    if action_filter:
+        clauses.append("action = ?")
+        parameters.append(action_filter)
+    if resource_type:
+        clauses.append("resource_type = ?")
+        parameters.append(resource_type)
+    if resource_id:
+        clauses.append("resource_id = ?")
+        parameters.append(resource_id)
+    parameters.append(limit)
+    query = (
+        "SELECT * FROM audit_events WHERE " + " AND ".join(clauses)
+        + " ORDER BY created_at DESC, rowid DESC LIMIT ?"
+    )
     with get_connection() as connection:
-        if action_filter:
-            rows = connection.execute(
-                """SELECT * FROM audit_events WHERE tenant_id = ? AND action = ?
-                   ORDER BY created_at DESC, rowid DESC LIMIT ?""",
-                (tenant_id, action_filter, limit),
-            ).fetchall()
-        else:
-            rows = connection.execute(
-                """SELECT * FROM audit_events WHERE tenant_id = ?
-                   ORDER BY created_at DESC, rowid DESC LIMIT ?""",
-                (tenant_id, limit),
-            ).fetchall()
+        rows = connection.execute(query, parameters).fetchall()
     return [dict(row) for row in rows]
