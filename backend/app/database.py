@@ -107,6 +107,25 @@ def initialize_database() -> None:
         knowledge_columns = {row["name"] for row in connection.execute("PRAGMA table_info(knowledge_documents)")}
         if "tenant_id" not in knowledge_columns:
             connection.execute("ALTER TABLE knowledge_documents ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'legacy'")
+
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS audit_events (
+                event_id TEXT PRIMARY KEY,
+                tenant_id TEXT NOT NULL,
+                actor_subject TEXT NOT NULL,
+                action TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_id TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                metadata_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_audit_tenant_created ON audit_events(tenant_id, created_at)"
+        )
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS knowledge_chunks (
@@ -330,3 +349,43 @@ def simulate_outbox_delivery(
             "SELECT * FROM outbound_messages WHERE outbox_id = ? AND ticket_id IN (SELECT ticket_id FROM tickets WHERE tenant_id = ?)", (str(outbox_id), tenant_id)
         ).fetchone()
     return dict(row) if row else None
+
+
+def append_audit_event(
+    event_id: UUID, tenant_id: str, actor_subject: str, action: str,
+    resource_type: str, resource_id: str, outcome: str, metadata_json: str,
+    created_at: str,
+) -> None:
+    """Append a minimal audit record; callers must not include customer content or secrets."""
+    initialize_database()
+    with get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO audit_events
+            (event_id, tenant_id, actor_subject, action, resource_type, resource_id,
+             outcome, metadata_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (str(event_id), tenant_id, actor_subject, action, resource_type,
+             resource_id, outcome, metadata_json, created_at),
+        )
+
+
+def list_audit_events(
+    tenant_id: str, limit: int = 50, action_filter: str | None = None,
+) -> list[dict]:
+    initialize_database()
+    with get_connection() as connection:
+        if action_filter:
+            rows = connection.execute(
+                """SELECT * FROM audit_events WHERE tenant_id = ? AND action = ?
+                   ORDER BY created_at DESC, rowid DESC LIMIT ?""",
+                (tenant_id, action_filter, limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """SELECT * FROM audit_events WHERE tenant_id = ?
+                   ORDER BY created_at DESC, rowid DESC LIMIT ?""",
+                (tenant_id, limit),
+            ).fetchall()
+    return [dict(row) for row in rows]
