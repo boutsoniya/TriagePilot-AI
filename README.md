@@ -20,6 +20,7 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Evidence-grounded draft endpoint with source citations and safe abstention.
 - Persisted review queue with approve/edit/reject/escalate decisions and reviewer audit fields.
 - Review operations metrics API and dashboard snapshot (ticket volume, pending reviews, and reviewer decision mix).
+- Explicit ticket resolution tracking, separate from draft approval, with agent note/audit fields and resolution-rate metrics.
 - Streamlit operator review desk connected to the FastAPI review API.
 - n8n ticket-intake workflow export (requires import and configuration).
 - GitHub Actions backend test and CI workflows (latest review API test run passed).
@@ -83,7 +84,7 @@ uvicorn backend.app.main:app --reload
 The API creates its SQLite database automatically at `data/triagepilot.db`. To use another path, set `DATABASE_PATH` in your environment.
 
 - Health check: `http://127.0.0.1:8000/health`
-- Review metrics: `http://127.0.0.1:8000/metrics/summary`
+- Review and resolution metrics: `http://127.0.0.1:8000/metrics/summary`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
 Run tests from the repository root:
@@ -166,7 +167,7 @@ curl -X POST http://127.0.0.1:8000/tickets ^
   -d "{\"subject\":\"Cannot sign in\",\"message\":\"Password reset did not work.\",\"customer_id\":\"demo-001\",\"channel\":\"web\"}"
 ```
 
-The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to retrieve the stored ticket.
+The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to retrieve the stored ticket and its resolution state. An agent can record a confirmed outcome with `POST /tickets/{ticket_id}/resolution`; this is separate from approving a draft and requires an agent identifier plus an outcome note.
 
 ## Product principles
 
@@ -189,6 +190,8 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Build local Streamlit operator dashboard and review workflow.
 - [x] Add optional Gemini-grounded drafting with deterministic fallback and regression tests.
 - [x] Add labeled synthetic draft/triage evaluation with deterministic baseline and optional Gemini comparison (phrase-based heuristic metrics; not semantic factuality).
+- [x] Add explicit agent-recorded ticket resolution outcomes and separate resolution metrics.
+- [ ] Add authenticated outbound delivery integration and customer-confirmed resolution events.
 - [ ] Add authentication, role-based access, and production deployment.
 
 ## Configuration and data safety
