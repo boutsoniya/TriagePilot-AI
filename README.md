@@ -4,7 +4,7 @@
 
 TriagePilot is an AI-assisted customer support operations platform. It turns incoming support requests into structured, evidence-backed resolution workflows with policy checks, escalation, and human approval for sensitive actions.
 
-> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. Optional Gemini-assisted drafting is now implemented behind a provider adapter, with a deterministic fallback. Vector embeddings, authentication, and production deployment remain planned.
+> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. Optional Gemini-assisted drafting is now implemented behind a provider adapter, with a deterministic fallback. Vector embeddings and production deployment remain planned. Operator API authentication supports admin, reviewer, and read-only viewer roles using environment-configured bearer tokens.
 
 ## Why this product?
 
@@ -22,7 +22,8 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Review operations metrics API and dashboard snapshot (ticket volume, pending reviews, and reviewer decision mix).
 - Explicit ticket resolution tracking, separate from draft approval, with agent note/audit fields and resolution-rate metrics.
 - Approved replies enter a persistent, idempotent outbox; delivery is explicitly simulated and never contacts a customer.
-- Streamlit operator review desk connected to the FastAPI review API.
+- Streamlit operator review desk connected to the FastAPI review API, with bearer-token authentication.
+- Role-based authorization for operator endpoints; reviewer audit identity is derived from the verified token.
 - n8n ticket-intake workflow export (requires import and configuration).
 - GitHub Actions backend test and CI workflows (latest review API test run passed).
 
@@ -239,3 +240,7 @@ streamlit run dashboard/app.py
 ```
 
 Set `TRIAGEPILOT_API_URL` if the API is not running at `http://127.0.0.1:8000`. The dashboard is currently a local demo without authentication or role-based access. Do not expose it publicly or use real customer data until security controls are added.
+
+## Operator authentication
+
+Configure `TRIAGEPILOT_API_TOKENS` as a JSON object mapping long random bearer tokens to `subject` and `role` values (`admin`, `reviewer`, or `viewer`). Protected endpoints fail closed when the setting is absent or invalid. See [dashboard/README.md](dashboard/README.md) for setup and role permissions. Do not commit real tokens; use HTTPS and network controls before non-local deployment.
