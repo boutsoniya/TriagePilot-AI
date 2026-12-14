@@ -30,7 +30,11 @@ def initialize_database() -> None:
                 customer_id TEXT NOT NULL,
                 channel TEXT NOT NULL,
                 status TEXT NOT NULL,
-                received_at TEXT NOT NULL
+                received_at TEXT NOT NULL,
+                resolution_status TEXT NOT NULL DEFAULT 'open',
+                resolution_note TEXT,
+                resolved_by TEXT,
+                resolved_at TEXT
             )
             """
         )
@@ -52,6 +56,19 @@ def initialize_database() -> None:
             )
             """
         )
+        ticket_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(tickets)")
+        }
+        for column_name, column_type in (
+            ("resolution_status", "TEXT NOT NULL DEFAULT 'open'"),
+            ("resolution_note", "TEXT"),
+            ("resolved_by", "TEXT"),
+            ("resolved_at", "TEXT"),
+        ):
+            if column_name not in ticket_columns:
+                connection.execute(
+                    f"ALTER TABLE tickets ADD COLUMN {column_name} {column_type}"
+                )
         review_columns = {
             row["name"] for row in connection.execute("PRAGMA table_info(review_items)")
         }
@@ -185,8 +202,44 @@ def get_review_metrics() -> dict:
             "SELECT status, COUNT(*) AS count FROM review_items GROUP BY status"
         ).fetchall()
     by_status = {row["status"]: row["count"] for row in rows}
+    resolved_total = 0
+    with get_connection() as connection:
+        resolved_total = connection.execute(
+            "SELECT COUNT(*) AS count FROM tickets WHERE resolution_status = 'resolved'"
+        ).fetchone()["count"]
     return {
         "tickets_total": ticket_total,
+        "resolved_tickets": resolved_total,
         "reviews_total": review_total,
         "reviews_by_status": by_status,
     }
+
+
+
+def set_ticket_resolution(
+    ticket_id: UUID, resolved: bool, resolved_by: str, note: str,
+    resolved_at: str | None,
+) -> dict | None:
+    """Record an agent-confirmed outcome separately from review approval."""
+    initialize_database()
+    with get_connection() as connection:
+        cursor = connection.execute(
+            """
+            UPDATE tickets
+            SET resolution_status = ?, resolution_note = ?, resolved_by = ?, resolved_at = ?
+            WHERE ticket_id = ?
+            """,
+            (
+                "resolved" if resolved else "open",
+                note,
+                resolved_by,
+                resolved_at,
+                str(ticket_id),
+            ),
+        )
+        if cursor.rowcount != 1:
+            return None
+        row = connection.execute(
+            "SELECT * FROM tickets WHERE ticket_id = ?", (str(ticket_id),)
+        ).fetchone()
+    return dict(row) if row else None
