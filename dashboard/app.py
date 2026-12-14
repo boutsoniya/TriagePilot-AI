@@ -47,17 +47,42 @@ with st.sidebar:
 st.subheader("Operations snapshot")
 try:
     metrics = api_get("/metrics/summary")
-    m1, m2, m3, m4 = st.columns(4)
+    m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("Tickets received", metrics["tickets_total"])
     m2.metric("Pending reviews", metrics["pending_reviews"])
     m3.metric("Approval rate", f'{metrics["approval_rate"]:.0%}')
     m4.metric("Escalations", metrics["reviews_by_status"].get("escalate", 0))
+    m5.metric("Resolution rate", "{}%".format(round(metrics["resolution_rate"] * 100)))
     st.caption(
         f'{metrics["decided_reviews"]} of {metrics["reviews_total"]} review items decided · '
         f'Edit rate {metrics["edit_rate"]:.0%} · Rejection rate {metrics["rejection_rate"]:.0%}'
     )
 except requests.RequestException as exc:
     st.info(f"Metrics are temporarily unavailable: {exc}")
+
+
+st.divider()
+st.subheader("Record a confirmed customer outcome")
+st.caption("Only mark resolved after the support team confirms the issue is fixed. Review approval alone does not count as resolution.")
+with st.form("ticket_resolution_form"):
+    resolution_ticket_id = st.text_input("Ticket UUID")
+    resolution_agent = st.text_input("Agent identifier")
+    resolution_note = st.text_area("Outcome evidence / customer confirmation")
+    resolution_value = st.radio("Current outcome", options=["Resolved", "Still open"], horizontal=True)
+    submitted = st.form_submit_button("Save ticket outcome")
+    if submitted:
+        if not resolution_ticket_id.strip() or not resolution_agent.strip() or not resolution_note.strip():
+            st.error("Ticket UUID, agent identifier, and outcome note are required.")
+        else:
+            try:
+                outcome = api_post(f"/tickets/{resolution_ticket_id.strip()}/resolution", {"resolved": resolution_value == "Resolved", "resolved_by": resolution_agent.strip(), "note": resolution_note.strip()})
+                st.success("Ticket outcome recorded as {}.".format(outcome["resolution_status"]))
+                st.rerun()
+            except requests.HTTPError as exc:
+                detail = exc.response.text if exc.response is not None else str(exc)
+                st.error("Could not save outcome: {}".format(detail))
+            except requests.RequestException as exc:
+                st.error("API request failed: {}".format(exc))
 
 st.subheader("Pending reviews")
 try:
