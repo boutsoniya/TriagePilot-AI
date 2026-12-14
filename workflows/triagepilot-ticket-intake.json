@@ -26,7 +26,16 @@
         "contentType": "raw",
         "rawContentType": "application/json",
         "body": "={{ JSON.stringify({ subject: $node['Incoming Ticket'].json.body.subject, message: $node['Incoming Ticket'].json.body.message, customer_id: $node['Incoming Ticket'].json.body.customer_id, channel: $node['Incoming Ticket'].json.body.channel || 'web' }) }}",
-        "options": {}
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
       },
       "id": "a1d0a1a0-0002-4000-8000-000000000002",
       "name": "Persist Ticket",
@@ -97,7 +106,16 @@
         "contentType": "raw",
         "rawContentType": "application/json",
         "body": "={{ JSON.stringify({ subject: $node['Incoming Ticket'].json.body.subject, message: $node['Incoming Ticket'].json.body.message }) }}",
-        "options": {}
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
       },
       "id": "a1d0a1a0-0006-4000-8000-000000000006",
       "name": "Create Evidence-Grounded Draft",
