@@ -636,3 +636,13 @@ def test_integration_role_can_create_tickets_but_cannot_read_operator_queue(monk
     })
     assert created.status_code == 202
     assert client.get("/reviews", headers=headers).status_code == 403
+
+
+
+def test_auth_rejects_token_configuration_without_tenant_claim(monkeypatch):
+    monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
+        "missing-tenant": {"subject": "misconfigured", "role": "admin"}
+    }))
+    response = client.get("/reviews")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Operator authentication configuration is invalid"
