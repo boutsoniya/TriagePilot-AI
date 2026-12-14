@@ -45,3 +45,19 @@ The exported workflow now sends a bearer token on ticket intake and draft-genera
 - `TRIAGEPILOT_API_TOKEN`: a dedicated `integration` role token for the tenant, with `subject`, `role`, and `tenant_id` configured in the API's `TRIAGEPILOT_API_TOKENS`.
 
 Use a different integration token per tenant. The integration role can create tickets and generate tenant-scoped drafts but cannot access reviewer queues or make reviewer decisions. Keep the workflow inactive until these values are configured.
+
+
+## Workflow execution telemetry
+
+The exported workflow now reports its main orchestration stages to the backend execution timeline:
+
+- Ticket intake is recorded automatically by `POST /tickets`, which returns `workflow_execution_id`.
+- The workflow records triage start and completion.
+- The human-review branch records a human-review handoff stage.
+- The non-review branch records drafting start and completion around `POST /draft`.
+
+All stage updates call `POST /workflows/{execution_id}/stages` with the dedicated integration bearer token. The backend stores attempts and durations without recording ticket text or generated drafts in stage-event metadata. A failed HTTP/API node will appear in n8n's execution history; configure n8n error handling and operational alerts before production use.
+
+The dashboard's **Workflow execution monitor** accepts the execution ID returned by ticket intake and displays its stage timeline, retries, errors, and tenant-scoped workflow metrics.
+
+This is workflow instrumentation, not a claim that the exported workflow is deployed or active. The export remains inactive until imported, configured, and tested in an actual n8n instance. Retrieval is currently part of the `/draft` request and is not separately timed by this starter workflow.
