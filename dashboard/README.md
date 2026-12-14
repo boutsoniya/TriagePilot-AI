@@ -45,3 +45,21 @@ Ticket intake, ticket lookup, health, triage, policy checks, standalone drafting
 ## Delivery
 
 Outbound delivery remains simulated. No email, chat, or customer API provider is contacted.
+
+
+## Tenant setup
+
+Every configured bearer token must have a `tenant_id` in addition to `subject` and `role`. Example:
+
+```json
+{
+  "alpha-admin": {"subject": "admin-1", "role": "admin", "tenant_id": "tenant-alpha"},
+  "alpha-reviewer": {"subject": "agent-1", "role": "reviewer", "tenant_id": "tenant-alpha"},
+  "alpha-viewer": {"subject": "auditor-1", "role": "viewer", "tenant_id": "tenant-alpha"},
+  "alpha-integration": {"subject": "n8n-intake", "role": "integration", "tenant_id": "tenant-alpha"}
+}
+```
+
+The `integration` role can create tickets for its assigned tenant but cannot read the operator review queue. Use a separate integration token for each tenant's n8n workflow. Existing pre-migration records are assigned to the reserved `legacy` tenant. Never commit real tokens.
+
+Tenant scoping is an MVP isolation layer, not a production security certification. Use HTTPS, managed secrets, rate limits, monitoring, and infrastructure/database access controls before handling real customer data.
