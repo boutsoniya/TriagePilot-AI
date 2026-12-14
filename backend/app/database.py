@@ -159,37 +159,37 @@ def create_review_item(review_id: UUID, ticket_id: UUID, draft: str | None, cita
         )
 
 
-def list_review_items(status_filter: str = "pending") -> list[dict]:
+def list_review_items(status_filter: str = "pending", tenant_id: str = "legacy") -> list[dict]:
     initialize_database()
     with get_connection() as connection:
         rows = connection.execute(
             """
             SELECT r.*, t.subject, t.customer_id
             FROM review_items r JOIN tickets t ON t.ticket_id = r.ticket_id
-            WHERE r.status = ?
+            WHERE r.status = ? AND t.tenant_id = ?
             ORDER BY r.created_at ASC
             """,
-            (status_filter,),
+            (status_filter, tenant_id),
         ).fetchall()
     return [dict(row) for row in rows]
 
 
-def find_review_item(review_id: UUID) -> dict | None:
+def find_review_item(review_id: UUID, tenant_id: str = "legacy") -> dict | None:
     initialize_database()
     with get_connection() as connection:
         row = connection.execute(
             """
             SELECT r.*, t.subject, t.customer_id
             FROM review_items r JOIN tickets t ON t.ticket_id = r.ticket_id
-            WHERE r.review_id = ?
+            WHERE r.review_id = ? AND t.tenant_id = ?
             """,
-            (str(review_id),),
+            (str(review_id), tenant_id),
         ).fetchone()
     return dict(row) if row else None
 
 
 def decide_review_item(
-    review_id: UUID, decision: str, reviewer: str,
+    review_id: UUID, tenant_id: str, decision: str, reviewer: str,
     final_response: str | None, note: str | None, decided_at: str,
 ) -> dict | None:
     initialize_database()
@@ -199,37 +199,38 @@ def decide_review_item(
             UPDATE review_items
             SET status = ?, decision = ?, reviewer = ?, final_response = ?, note = ?, decided_at = ?
             WHERE review_id = ? AND status = 'pending'
+              AND ticket_id IN (SELECT ticket_id FROM tickets WHERE tenant_id = ?)
             """,
-            (decision, decision, reviewer, final_response, note, decided_at, str(review_id)),
+            (decision, decision, reviewer, final_response, note, decided_at, str(review_id), tenant_id),
         )
         if cursor.rowcount != 1:
             return None
-    return find_review_item(review_id)
+    return find_review_item(review_id, tenant_id)
 
 
 
-def get_review_metrics() -> dict:
+def get_review_metrics(tenant_id: str = "legacy") -> dict:
     """Return aggregate ticket and review counts for the demo metrics endpoint."""
     initialize_database()
     with get_connection() as connection:
         ticket_total = connection.execute(
-            "SELECT COUNT(*) AS count FROM tickets"
+            "SELECT COUNT(*) AS count FROM tickets WHERE tenant_id = ?", (tenant_id,)
         ).fetchone()["count"]
         review_total = connection.execute(
-            "SELECT COUNT(*) AS count FROM review_items"
+            "SELECT COUNT(*) AS count FROM review_items r JOIN tickets t ON t.ticket_id = r.ticket_id WHERE t.tenant_id = ?", (tenant_id,)
         ).fetchone()["count"]
         rows = connection.execute(
-            "SELECT status, COUNT(*) AS count FROM review_items GROUP BY status"
+            "SELECT r.status, COUNT(*) AS count FROM review_items r JOIN tickets t ON t.ticket_id = r.ticket_id WHERE t.tenant_id = ? GROUP BY r.status", (tenant_id,)
         ).fetchall()
     by_status = {row["status"]: row["count"] for row in rows}
     resolved_total = 0
     with get_connection() as connection:
         resolved_total = connection.execute(
-            "SELECT COUNT(*) AS count FROM tickets WHERE resolution_status = 'resolved'"
+            "SELECT COUNT(*) AS count FROM tickets WHERE tenant_id = ? AND resolution_status = 'resolved'", (tenant_id,)
         ).fetchone()["count"]
     with get_connection() as connection:
         outbox_rows = connection.execute(
-            "SELECT status, COUNT(*) AS count FROM outbound_messages GROUP BY status"
+            "SELECT o.status, COUNT(*) AS count FROM outbound_messages o JOIN tickets t ON t.ticket_id = o.ticket_id WHERE t.tenant_id = ? GROUP BY o.status", (tenant_id,)
         ).fetchall()
     outbox_by_status = {row["status"]: row["count"] for row in outbox_rows}
     return {
@@ -244,7 +245,7 @@ def get_review_metrics() -> dict:
 
 
 def set_ticket_resolution(
-    ticket_id: UUID, resolved: bool, resolved_by: str, note: str,
+    ticket_id: UUID, tenant_id: str, resolved: bool, resolved_by: str, note: str,
     resolved_at: str | None,
 ) -> dict | None:
     """Record an agent-confirmed outcome separately from review approval."""
@@ -254,20 +255,20 @@ def set_ticket_resolution(
             """
             UPDATE tickets
             SET resolution_status = ?, resolution_note = ?, resolved_by = ?, resolved_at = ?
-            WHERE ticket_id = ?
+            WHERE ticket_id = ? AND tenant_id = ?
             """,
             (
                 "resolved" if resolved else "open",
                 note,
                 resolved_by,
                 resolved_at,
-                str(ticket_id),
+                str(ticket_id), tenant_id,
             ),
         )
         if cursor.rowcount != 1:
             return None
         row = connection.execute(
-            "SELECT * FROM tickets WHERE ticket_id = ?", (str(ticket_id),)
+            "SELECT * FROM tickets WHERE ticket_id = ? AND tenant_id = ?", (str(ticket_id), tenant_id)
         ).fetchone()
     return dict(row) if row else None
 
@@ -294,18 +295,18 @@ def create_outbox_item(
     return dict(row)
 
 
-def list_outbox_items(status_filter: str = "queued") -> list[dict]:
+def list_outbox_items(status_filter: str = "queued", tenant_id: str = "legacy") -> list[dict]:
     initialize_database()
     with get_connection() as connection:
         rows = connection.execute(
-            "SELECT * FROM outbound_messages WHERE status = ? ORDER BY created_at ASC",
-            (status_filter,),
+            "SELECT o.* FROM outbound_messages o JOIN tickets t ON t.ticket_id = o.ticket_id WHERE o.status = ? AND t.tenant_id = ? ORDER BY o.created_at ASC",
+            (status_filter, tenant_id),
         ).fetchall()
     return [dict(row) for row in rows]
 
 
 def simulate_outbox_delivery(
-    outbox_id: UUID, delivered_by: str, note: str | None, delivered_at: str,
+    outbox_id: UUID, tenant_id: str, delivered_by: str, note: str | None, delivered_at: str,
 ) -> dict | None:
     """Mark a queued item as delivered in simulation mode only."""
     initialize_database()
@@ -315,12 +316,13 @@ def simulate_outbox_delivery(
             UPDATE outbound_messages
             SET status = 'delivered', delivered_at = ?, delivered_by = ?, delivery_note = ?
             WHERE outbox_id = ? AND status = 'queued' AND delivery_mode = 'simulated'
+              AND ticket_id IN (SELECT ticket_id FROM tickets WHERE tenant_id = ?)
             """,
-            (delivered_at, delivered_by, note, str(outbox_id)),
+            (delivered_at, delivered_by, note, str(outbox_id), tenant_id),
         )
         if cursor.rowcount != 1:
             return None
         row = connection.execute(
-            "SELECT * FROM outbound_messages WHERE outbox_id = ?", (str(outbox_id),)
+            "SELECT * FROM outbound_messages WHERE outbox_id = ? AND ticket_id IN (SELECT ticket_id FROM tickets WHERE tenant_id = ?)", (str(outbox_id), tenant_id)
         ).fetchone()
     return dict(row) if row else None
