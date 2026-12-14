@@ -361,3 +361,35 @@ def test_sensitive_request_never_calls_gemini(monkeypatch, tmp_path):
     assert response.status_code == 200
     assert response.json()["status"] == "human_review_required"
     assert response.json()["draft"] is None
+
+
+
+def test_metrics_summary_tracks_review_outcomes(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing, select your subscription, and choose Download invoice.",
+    })
+    ticket = client.post("/tickets", json={
+        "subject": "Download invoice", "message": "Where can I download my invoice?",
+        "customer_id": "metrics-customer-001",
+    }).json()
+    review = client.post(f"/tickets/{ticket['ticket_id']}/draft").json()
+
+    pending = client.get("/metrics/summary")
+    assert pending.status_code == 200
+    assert pending.json()["tickets_total"] == 1
+    assert pending.json()["pending_reviews"] == 1
+    assert pending.json()["approval_rate"] == 0.0
+
+    decision = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "approve", "reviewer": "metrics-agent",
+    })
+    assert decision.status_code == 200
+
+    summary = client.get("/metrics/summary").json()
+    assert summary["reviews_total"] == 1
+    assert summary["pending_reviews"] == 0
+    assert summary["decided_reviews"] == 1
+    assert summary["reviews_by_status"]["approve"] == 1
+    assert summary["approval_rate"] == 1.0
