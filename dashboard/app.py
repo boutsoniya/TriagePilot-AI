@@ -14,21 +14,23 @@ TIMEOUT_SECONDS = 15
 st.set_page_config(page_title="TriagePilot | Review Desk", page_icon="🧭", layout="wide")
 st.title("TriagePilot — Review Desk")
 st.caption("Inspect evidence-backed drafts. Human decisions stay in control.")
-st.warning(
-    "Demo mode: this dashboard has no authentication or role-based access. "
-    "Approved replies enter a simulated outbox. No email, chat, or API provider is contacted."
-)
+st.info("Operator actions require a configured bearer token. Outbound delivery remains simulated.")
+
+
+def auth_headers():
+    token = st.session_state.get("api_token", "").strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 def api_get(path: str):
-    response = requests.get(f"{API_URL}{path}", timeout=TIMEOUT_SECONDS)
+    response = requests.get(f"{API_URL}{path}", headers=auth_headers(), timeout=TIMEOUT_SECONDS)
     response.raise_for_status()
     return response.json()
 
 
 def api_post(path: str, payload: dict):
     response = requests.post(
-        f"{API_URL}{path}", json=payload, timeout=TIMEOUT_SECONDS
+        f"{API_URL}{path}", json=payload, headers=auth_headers(), timeout=TIMEOUT_SECONDS
     )
     response.raise_for_status()
     return response.json()
@@ -37,12 +39,24 @@ def api_post(path: str, payload: dict):
 with st.sidebar:
     st.subheader("Connection")
     st.code(API_URL)
+    st.text_input("Operator API token", type="password", key="api_token")
     if st.button("Check API health", use_container_width=True):
         try:
             health = api_get("/health")
             st.success(f"API: {health['status']}")
         except requests.RequestException as exc:
             st.error(f"API unavailable: {exc}")
+
+if not st.session_state.get("api_token", "").strip():
+    st.info("Enter your operator API token in the sidebar to access the review desk.")
+    st.stop()
+
+try:
+    current_operator = api_get("/auth/me")
+except requests.RequestException as exc:
+    st.error(f"Authentication failed or API unavailable: {exc}")
+    st.stop()
+st.caption(f"Signed in as **{current_operator['subject']}** · role: **{current_operator['role']}**")
 
 st.subheader("Operations snapshot")
 try:
@@ -68,16 +82,15 @@ st.subheader("Record a confirmed customer outcome")
 st.caption("Only mark resolved after the support team confirms the issue is fixed. Review approval alone does not count as resolution.")
 with st.form("ticket_resolution_form"):
     resolution_ticket_id = st.text_input("Ticket UUID")
-    resolution_agent = st.text_input("Agent identifier")
-    resolution_note = st.text_area("Outcome evidence / customer confirmation")
+        resolution_note = st.text_area("Outcome evidence / customer confirmation")
     resolution_value = st.radio("Current outcome", options=["Resolved", "Still open"], horizontal=True)
     submitted = st.form_submit_button("Save ticket outcome")
     if submitted:
-        if not resolution_ticket_id.strip() or not resolution_agent.strip() or not resolution_note.strip():
-            st.error("Ticket UUID, agent identifier, and outcome note are required.")
+        if not resolution_ticket_id.strip() or not resolution_note.strip():
+            st.error("Ticket UUID and outcome note are required.")
         else:
             try:
-                outcome = api_post(f"/tickets/{resolution_ticket_id.strip()}/resolution", {"resolved": resolution_value == "Resolved", "resolved_by": resolution_agent.strip(), "note": resolution_note.strip()})
+                outcome = api_post(f"/tickets/{resolution_ticket_id.strip()}/resolution", {"resolved": resolution_value == "Resolved", "resolved_by": current_operator["subject"], "note": resolution_note.strip()})
                 st.success("Ticket outcome recorded as {}.".format(outcome["resolution_status"]))
                 st.rerun()
             except requests.HTTPError as exc:
@@ -107,19 +120,15 @@ try:
                 key=f'outbox-message-{item["outbox_id"]}',
                 disabled=True,
             )
-            delivered_by = st.text_input(
-                "Operator identifier",
-                key=f'outbox-agent-{item["outbox_id"]}',
-            )
+            delivered_by = current_operator["subject"]
             if st.button(
                 "Record simulated delivery",
                 key=f'outbox-deliver-{item["outbox_id"]}',
-                disabled=not delivered_by.strip(),
             ):
                 try:
                     result = api_post(
                         f'/outbox/{item["outbox_id"]}/simulate-delivery',
-                        {"delivered_by": delivered_by.strip(),
+                        {"delivered_by": delivered_by,
                          "note": "Recorded from the TriagePilot demo dashboard"},
                     )
                     st.success(
@@ -186,7 +195,8 @@ with right:
 
 st.divider()
 st.markdown("#### Record your decision")
-reviewer = st.text_input("Reviewer identifier", placeholder="e.g. support-agent-01")
+reviewer = current_operator["subject"]
+st.caption(f"Reviewer identity is verified by the API: {reviewer}")
 note = st.text_input("Review note (optional)")
 edited = st.text_area("Edited response (required only when choosing Edit)", height=130)
 
