@@ -10,7 +10,7 @@ from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
     list_review_items, save_ticket, get_review_metrics, set_ticket_resolution,
     create_outbox_item, list_outbox_items, simulate_outbox_delivery,
-    append_audit_event, list_audit_events,
+    append_audit_event, list_audit_events,\n    create_workflow_execution, record_workflow_stage, get_workflow_execution, get_workflow_metrics,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -41,7 +41,7 @@ from .schemas import (
     OutboxQueueResponse,
     SimulatedDeliveryRequest,
     SimulatedDeliveryResponse,
-    AuditEvent, AuditEventListResponse,
+    AuditEvent, AuditEventListResponse,\n    WorkflowStageUpdate, WorkflowExecutionResponse, WorkflowMetricsResponse,
 )
 
 app = FastAPI(
@@ -86,8 +86,7 @@ def auth_me(principal: dict = Depends(require_roles("viewer", "reviewer", "admin
 def create_ticket(ticket: TicketCreate, principal: dict = Depends(require_roles("admin", "integration"))) -> TicketAccepted:
     """Validate and persist a support ticket."""
     ticket_id = uuid4()
-    accepted = TicketAccepted(ticket_id=ticket_id)
-    save_ticket(ticket_id, ticket, accepted.received_at.isoformat(), principal["tenant_id"])
+    execution_id = uuid4()\n    accepted = TicketAccepted(ticket_id=ticket_id, workflow_execution_id=execution_id)\n    save_ticket(ticket_id, ticket, accepted.received_at.isoformat(), principal["tenant_id"])\n    create_workflow_execution(execution_id, ticket_id, principal["tenant_id"], accepted.received_at.isoformat())
     record_audit(principal, "ticket.created", "ticket", ticket_id, metadata={"channel": ticket.channel.value})
     return accepted
 
@@ -398,3 +397,50 @@ def get_audit_events(
         for row in rows
     ]
     return AuditEventListResponse(events=events, limit=limit)
+
+
+
+@app.get("/workflows/{execution_id}", response_model=WorkflowExecutionResponse, tags=["workflows"])
+def workflow_status(
+    execution_id: UUID,
+    principal: dict = Depends(require_roles("viewer", "reviewer", "admin")),
+) -> WorkflowExecutionResponse:
+    """Return a tenant-scoped execution summary and immutable stage timeline."""
+    result = get_workflow_execution(execution_id, principal["tenant_id"])
+    if result is None:
+        raise HTTPException(status_code=404, detail="Workflow execution not found")
+    return WorkflowExecutionResponse(**result)
+
+
+@app.post("/workflows/{execution_id}/stages", response_model=WorkflowExecutionResponse, tags=["workflows"])
+def update_workflow_stage(
+    execution_id: UUID,
+    request: WorkflowStageUpdate,
+    principal: dict = Depends(require_roles("integration", "admin")),
+) -> WorkflowExecutionResponse:
+    """Record a workflow stage transition; retries are separate append-only attempts."""
+    if request.status == "failed" and not request.error_code:
+        raise HTTPException(status_code=422, detail="error_code is required for failed stages")
+    if request.status != "failed" and request.error_code:
+        raise HTTPException(status_code=422, detail="error_code is only valid for failed stages")
+    try:
+        result = record_workflow_stage(
+            execution_id, principal["tenant_id"], request.stage, request.status,
+            datetime.now(timezone.utc).isoformat(), request.error_code,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail="Workflow execution not found")
+    record_audit(principal, "workflow.stage_recorded", "workflow_execution", execution_id,
+                 metadata={"stage": request.stage, "status": request.status, "error_code": request.error_code})
+    detailed = get_workflow_execution(execution_id, principal["tenant_id"])
+    return WorkflowExecutionResponse(**detailed)
+
+
+@app.get("/metrics/workflows", response_model=WorkflowMetricsResponse, tags=["metrics"])
+def workflow_metrics(
+    principal: dict = Depends(require_roles("viewer", "reviewer", "admin")),
+) -> WorkflowMetricsResponse:
+    """Return tenant-scoped workflow completion and failure aggregates."""
+    return WorkflowMetricsResponse(**get_workflow_metrics(principal["tenant_id"]))
