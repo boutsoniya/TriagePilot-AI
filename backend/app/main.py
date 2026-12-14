@@ -362,6 +362,8 @@ def mark_simulated_delivery(
 def get_audit_events(
     limit: int = 50,
     action_filter: str | None = None,
+    resource_type: str | None = None,
+    resource_id: str | None = None,
     principal: dict = Depends(require_roles("admin", "viewer")),
 ) -> AuditEventListResponse:
     """Return minimal audit metadata for the authenticated tenant."""
@@ -369,7 +371,11 @@ def get_audit_events(
         raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
     if action_filter and (len(action_filter) > 100 or not action_filter.replace(".", "").replace("_", "").isalnum()):
         raise HTTPException(status_code=422, detail="Invalid action_filter")
-    rows = list_audit_events(principal["tenant_id"], limit, action_filter)
+    if resource_type and (len(resource_type) > 50 or not resource_type.replace("_", "").isalnum()):
+        raise HTTPException(status_code=422, detail="Invalid resource_type")
+    if resource_id and len(resource_id) > 100:
+        raise HTTPException(status_code=422, detail="Invalid resource_id")
+    rows = list_audit_events(principal["tenant_id"], limit, action_filter, resource_type, resource_id)
     events = [
         AuditEvent(
             event_id=row["event_id"], actor_subject=row["actor_subject"],
