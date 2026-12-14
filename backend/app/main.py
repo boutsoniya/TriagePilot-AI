@@ -10,6 +10,7 @@ from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
     list_review_items, save_ticket, get_review_metrics, set_ticket_resolution,
     create_outbox_item, list_outbox_items, simulate_outbox_delivery,
+    append_audit_event, list_audit_events,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -40,6 +41,7 @@ from .schemas import (
     OutboxQueueResponse,
     SimulatedDeliveryRequest,
     SimulatedDeliveryResponse,
+    AuditEvent, AuditEventListResponse,
 )
 
 app = FastAPI(
@@ -47,6 +49,21 @@ app = FastAPI(
     description="Ticket intake and evidence retrieval API for TriagePilot AI.",
     version="0.3.0",
 )
+
+
+
+
+def record_audit(
+    principal: dict, action: str, resource_type: str, resource_id: str,
+    outcome: str = "success", metadata: dict | None = None,
+) -> None:
+    """Record action metadata only; never pass ticket text, drafts, or credentials."""
+    append_audit_event(
+        uuid4(), principal["tenant_id"], principal["subject"], action,
+        resource_type, str(resource_id), outcome,
+        json.dumps(metadata or {}, sort_keys=True),
+        datetime.now(timezone.utc).isoformat(),
+    )
 
 
 @app.get("/health", tags=["system"])
@@ -71,6 +88,7 @@ def create_ticket(ticket: TicketCreate, principal: dict = Depends(require_roles(
     ticket_id = uuid4()
     accepted = TicketAccepted(ticket_id=ticket_id)
     save_ticket(ticket_id, ticket, accepted.received_at.isoformat(), principal["tenant_id"])
+    record_audit(principal, "ticket.created", "ticket", ticket_id, metadata={"channel": ticket.channel.value})
     return accepted
 
 
@@ -112,6 +130,7 @@ def create_knowledge_document(document: KnowledgeDocumentCreate, principal: dict
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    record_audit(principal, "knowledge.document_ingested", "knowledge_document", result["document_id"], metadata={"category": document.category})
     return KnowledgeDocumentAccepted(**result)
 
 
@@ -161,6 +180,7 @@ def create_ticket_draft_for_review(ticket_id: UUID, principal: dict = Depends(re
         review_id, ticket_id, result["draft"], json.dumps(result["citations"]),
         result["reason"] if result["draft"] is None else None, created_at.isoformat(),
     )
+    record_audit(principal, "review.created", "review", review_id, metadata={"draft_available": result["draft"] is not None})
     return ReviewItem(
         review_id=review_id, ticket_id=ticket_id, subject=ticket["subject"],
         customer_id=ticket["customer_id"], draft=result["draft"],
@@ -212,6 +232,7 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest, principal: di
     )
     if updated is None:
         raise HTTPException(status_code=409, detail="Review item has already been decided")
+    record_audit(principal, "review.decided", "review", review_id, metadata={"decision": request.decision.value})
     if request.decision == ReviewDecision.approve:
         create_outbox_item(
             uuid4(), review_id, UUID(updated["ticket_id"]),
@@ -275,6 +296,7 @@ def record_ticket_resolution(
     )
     if updated is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
+    record_audit(principal, "ticket.resolution_recorded", "ticket", ticket_id, metadata={"resolution_status": updated["resolution_status"]})
     return TicketResolutionResponse(
         ticket_id=ticket_id,
         resolution_status=updated["resolution_status"],
@@ -324,6 +346,7 @@ def mark_simulated_delivery(
             status_code=409,
             detail="Outbox item not found, already delivered, or not in simulated mode",
         )
+    record_audit(principal, "outbox.simulated_delivery", "outbox", outbox_id, metadata={"delivery_mode": updated["delivery_mode"]})
     return SimulatedDeliveryResponse(
         outbox_id=outbox_id,
         status=updated["status"],
@@ -332,3 +355,28 @@ def mark_simulated_delivery(
         delivered_by=updated["delivered_by"],
         note=updated["delivery_note"],
     )
+
+
+
+@app.get("/audit/events", response_model=AuditEventListResponse, tags=["audit"])
+def get_audit_events(
+    limit: int = 50,
+    action_filter: str | None = None,
+    principal: dict = Depends(require_roles("admin", "viewer")),
+) -> AuditEventListResponse:
+    """Return minimal audit metadata for the authenticated tenant."""
+    if limit < 1 or limit > 200:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 200")
+    if action_filter and (len(action_filter) > 100 or not action_filter.replace(".", "").replace("_", "").isalnum()):
+        raise HTTPException(status_code=422, detail="Invalid action_filter")
+    rows = list_audit_events(principal["tenant_id"], limit, action_filter)
+    events = [
+        AuditEvent(
+            event_id=row["event_id"], actor_subject=row["actor_subject"],
+            action=row["action"], resource_type=row["resource_type"],
+            resource_id=row["resource_id"], outcome=row["outcome"],
+            metadata=json.loads(row["metadata_json"]), created_at=row["created_at"],
+        )
+        for row in rows
+    ]
+    return AuditEventListResponse(events=events, limit=limit)
