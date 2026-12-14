@@ -34,7 +34,7 @@ Rules:
 """
 
 
-def create_draft(subject: str, message: str, limit: int = 3) -> dict:
+def create_draft(subject: str, message: str, limit: int = 3, tenant_id: str = "legacy") -> dict:
     triage = classify_ticket(subject, message)
     policy = check_policy(subject, message)
 
@@ -54,7 +54,7 @@ def create_draft(subject: str, message: str, limit: int = 3) -> dict:
             "reason": "The request contains a sensitive action, security signal, or possible credential disclosure.",
         }
 
-    results = search_knowledge(f"{subject} {message}", limit)
+    results = search_knowledge(f"{subject} {message}", limit, tenant_id)
     evidence = [item for item in results if item["score"] >= MIN_EVIDENCE_SCORE]
     if not evidence:
         return {
