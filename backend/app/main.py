@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, status
 from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
     list_review_items, save_ticket, get_review_metrics, set_ticket_resolution,
+    create_outbox_item, list_outbox_items, simulate_outbox_delivery,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -33,6 +34,10 @@ from .schemas import (
     MetricsSummary,
     TicketResolutionRequest,
     TicketResolutionResponse,
+    OutboxItem,
+    OutboxQueueResponse,
+    SimulatedDeliveryRequest,
+    SimulatedDeliveryResponse,
 )
 
 app = FastAPI(
@@ -199,6 +204,12 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDeci
     )
     if updated is None:
         raise HTTPException(status_code=409, detail="Review item has already been decided")
+    if request.decision == ReviewDecision.approve:
+        create_outbox_item(
+            uuid4(), review_id, UUID(updated["ticket_id"]),
+            updated["customer_id"], updated["final_response"],
+            decided_at.isoformat(),
+        )
     return ReviewDecisionResponse(
         review_id=review_id, ticket_id=updated["ticket_id"],
         status=updated["status"], decision=updated["decision"],
@@ -260,4 +271,54 @@ def record_ticket_resolution(
         resolution_note=updated["resolution_note"],
         resolved_by=updated["resolved_by"],
         resolved_at=updated["resolved_at"],
+    )
+
+
+@app.get("/outbox", response_model=OutboxQueueResponse, tags=["outbox"])
+def get_outbox(status_filter: str = "queued") -> OutboxQueueResponse:
+    """List outbound messages waiting for simulated delivery."""
+    if status_filter not in {"queued", "delivered"}:
+        raise HTTPException(status_code=422, detail="status_filter must be queued or delivered")
+    items = []
+    for row in list_outbox_items(status_filter):
+        items.append(OutboxItem(
+            outbox_id=row["outbox_id"],
+            review_id=row["review_id"],
+            ticket_id=row["ticket_id"],
+            customer_id=row["customer_id"],
+            message=row["message"],
+            status=row["status"],
+            delivery_mode=row["delivery_mode"],
+            created_at=row["created_at"],
+            delivered_at=row["delivered_at"],
+            delivered_by=row["delivered_by"],
+        ))
+    return OutboxQueueResponse(items=items)
+
+
+@app.post(
+    "/outbox/{outbox_id}/simulate-delivery",
+    response_model=SimulatedDeliveryResponse,
+    tags=["outbox"],
+)
+def mark_simulated_delivery(
+    outbox_id: UUID, request: SimulatedDeliveryRequest
+) -> SimulatedDeliveryResponse:
+    """Record a simulated delivery event; no email/chat/API provider is contacted."""
+    delivered_at = datetime.now(timezone.utc).isoformat()
+    updated = simulate_outbox_delivery(
+        outbox_id, request.delivered_by, request.note, delivered_at,
+    )
+    if updated is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Outbox item not found, already delivered, or not in simulated mode",
+        )
+    return SimulatedDeliveryResponse(
+        outbox_id=outbox_id,
+        status=updated["status"],
+        delivery_mode=updated["delivery_mode"],
+        delivered_at=updated["delivered_at"],
+        delivered_by=updated["delivered_by"],
+        note=updated["delivery_note"],
     )
