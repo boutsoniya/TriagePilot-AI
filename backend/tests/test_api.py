@@ -301,3 +301,63 @@ def test_sensitive_ticket_enters_review_queue_without_unsafe_draft(monkeypatch, 
         "decision": "escalate", "reviewer": "agent",
     })
     assert escalate.status_code == 200
+
+
+
+def test_draft_uses_gemini_when_configured_provider_returns_text(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing, select your subscription, and choose Download invoice.",
+    })
+    monkeypatch.setattr(
+        "backend.app.drafting.generate_with_gemini",
+        lambda prompt: "Open Billing, select your subscription, then choose Download invoice.",
+    )
+    response = client.post("/draft", json={
+        "subject": "Download invoice",
+        "message": "Where can I find my latest invoice?",
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["generation_mode"] == "gemini_grounded"
+    assert body["citations"][0]["source"] == "help-center/invoices"
+    assert "Download invoice" in body["draft"]
+
+
+def test_draft_falls_back_when_gemini_provider_fails(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing, select your subscription, and choose Download invoice.",
+    })
+
+    def provider_error(_prompt):
+        raise RuntimeError("provider unavailable")
+
+    monkeypatch.setattr("backend.app.drafting.generate_with_gemini", provider_error)
+    response = client.post("/draft", json={
+        "subject": "Download invoice",
+        "message": "Where can I find my latest invoice?",
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["generation_mode"] == "extractive_template"
+    assert "fallback" in body["reason"].lower()
+    assert "Download invoice" in body["draft"]
+
+
+def test_sensitive_request_never_calls_gemini(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+
+    def unexpected_call(_prompt):
+        raise AssertionError("Gemini must not be called for sensitive requests")
+
+    monkeypatch.setattr("backend.app.drafting.generate_with_gemini", unexpected_call)
+    response = client.post("/draft", json={
+        "subject": "Refund request",
+        "message": "Please issue a refund for my payment.",
+    })
+    assert response.status_code == 200
+    assert response.json()["status"] == "human_review_required"
+    assert response.json()["draft"] is None
