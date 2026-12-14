@@ -202,7 +202,9 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add a persistent outbox for approved replies with idempotent simulated-delivery tracking.
 - [ ] Integrate an authenticated outbound provider with retry/idempotency controls and customer-confirmed delivery/resolution events.
 - [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.
-- [x] Add immutable audit events for key operational actions and a tenant-scoped audit history API.\n- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
+- [x] Add immutable audit events for key operational actions and a tenant-scoped audit history API.
+- [x] Add prompt-free model provider, latency, and fallback telemetry to the audit trail.
+- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
 
 ## Configuration and data safety
 
