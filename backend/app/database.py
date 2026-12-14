@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -124,6 +126,17 @@ def initialize_database() -> None:
             )
             """
         )
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_idempotency (
+                tenant_id TEXT NOT NULL,
+                idempotency_key TEXT NOT NULL,
+                request_hash TEXT NOT NULL,
+                ticket_id TEXT NOT NULL REFERENCES tickets(ticket_id),
+                execution_id TEXT NOT NULL REFERENCES workflow_executions(execution_id),
+                received_at TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, idempotency_key)
+            )
+        """)
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_workflow_tenant_updated ON workflow_executions(tenant_id, updated_at)"
         )
@@ -216,6 +229,47 @@ def save_ticket(ticket_id: UUID, ticket: TicketCreate, received_at: str, tenant_
                 received_at,
             ),
         )
+
+
+
+def create_ticket_with_idempotency(ticket_id, execution_id, ticket, tenant_id, idempotency_key, received_at):
+    """Atomically persist a ticket and its tenant-scoped idempotency record."""
+    initialize_database()
+    payload = ticket.model_dump(mode="json")
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        existing = connection.execute(
+            "SELECT request_hash, ticket_id, execution_id, received_at FROM ticket_idempotency WHERE tenant_id=? AND idempotency_key=?",
+            (tenant_id, idempotency_key),
+        ).fetchone()
+        if existing:
+            if existing["request_hash"] != digest:
+                raise ValueError("Idempotency-Key was already used with a different request")
+            return dict(existing), False
+        connection.execute(
+            """INSERT INTO tickets
+               (ticket_id, tenant_id, subject, message, customer_id, channel, status, received_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'received', ?)""",
+            (str(ticket_id), tenant_id, ticket.subject, ticket.message, ticket.customer_id, ticket.channel.value, received_at),
+        )
+        connection.execute(
+            """INSERT INTO workflow_executions
+               (execution_id, tenant_id, ticket_id, status, current_stage, started_at, updated_at)
+               VALUES (?, ?, ?, 'running', 'intake', ?, ?)""",
+            (str(execution_id), tenant_id, str(ticket_id), received_at, received_at),
+        )
+        connection.execute(
+            """INSERT INTO workflow_stage_events
+               (event_id, execution_id, tenant_id, stage, status, attempt, started_at, completed_at, duration_ms)
+               VALUES (?, ?, ?, 'intake', 'succeeded', 1, ?, ?, 0)""",
+            (str(UUID(int=execution_id.int ^ 1)), str(execution_id), tenant_id, received_at, received_at),
+        )
+        connection.execute(
+            "INSERT INTO ticket_idempotency VALUES (?, ?, ?, ?, ?, ?)",
+            (tenant_id, idempotency_key, digest, str(ticket_id), str(execution_id), received_at),
+        )
+    return {"ticket_id": str(ticket_id), "execution_id": str(execution_id), "received_at": received_at}, True
 
 
 def find_ticket(ticket_id: UUID, tenant_id: str) -> dict | None:
@@ -496,6 +550,8 @@ def record_workflow_stage(
         if stage_status == "started":
             if prior and prior["status"] == "started":
                 raise ValueError("This stage already has an active attempt")
+            if prior and prior["status"] == "succeeded":
+                raise ValueError("A successful stage cannot be retried")
             attempt = (prior["attempt"] if prior else 0) + 1
             connection.execute(
                 """INSERT INTO workflow_stage_events
