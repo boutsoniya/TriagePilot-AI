@@ -10,7 +10,8 @@ from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
     list_review_items, save_ticket, get_review_metrics, set_ticket_resolution,
     create_outbox_item, list_outbox_items, simulate_outbox_delivery,
-    append_audit_event, list_audit_events,\n    create_workflow_execution, record_workflow_stage, get_workflow_execution, get_workflow_metrics,
+    append_audit_event, list_audit_events,
+    create_workflow_execution, record_workflow_stage, get_workflow_execution, get_workflow_metrics,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -41,7 +42,8 @@ from .schemas import (
     OutboxQueueResponse,
     SimulatedDeliveryRequest,
     SimulatedDeliveryResponse,
-    AuditEvent, AuditEventListResponse,\n    WorkflowStageUpdate, WorkflowExecutionResponse, WorkflowMetricsResponse,
+    AuditEvent, AuditEventListResponse,
+    WorkflowStageUpdate, WorkflowExecutionResponse, WorkflowMetricsResponse,
 )
 
 app = FastAPI(
@@ -86,7 +88,10 @@ def auth_me(principal: dict = Depends(require_roles("viewer", "reviewer", "admin
 def create_ticket(ticket: TicketCreate, principal: dict = Depends(require_roles("admin", "integration"))) -> TicketAccepted:
     """Validate and persist a support ticket."""
     ticket_id = uuid4()
-    execution_id = uuid4()\n    accepted = TicketAccepted(ticket_id=ticket_id, workflow_execution_id=execution_id)\n    save_ticket(ticket_id, ticket, accepted.received_at.isoformat(), principal["tenant_id"])\n    create_workflow_execution(execution_id, ticket_id, principal["tenant_id"], accepted.received_at.isoformat())
+    execution_id = uuid4()
+    accepted = TicketAccepted(ticket_id=ticket_id, workflow_execution_id=execution_id)
+    save_ticket(ticket_id, ticket, accepted.received_at.isoformat(), principal["tenant_id"])
+    create_workflow_execution(execution_id, ticket_id, principal["tenant_id"], accepted.received_at.isoformat())
     record_audit(principal, "ticket.created", "ticket", ticket_id, metadata={"channel": ticket.channel.value})
     return accepted
 
