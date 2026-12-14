@@ -185,6 +185,18 @@ def test_draft_uses_retrieved_evidence_and_returns_citation(monkeypatch, tmp_pat
     assert "Download invoice" in body["draft"]
     assert body["citations"][0]["source"] == "help-center/invoices"
 
+    audit = client.get("/audit/events?action_filter=model.draft_execution")
+    assert audit.status_code == 200
+    assert len(audit.json()["events"]) == 1
+    metadata = audit.json()["events"][0]["metadata"]
+    assert metadata["provider"] == "none"
+    assert metadata["model"] == "deterministic-template"
+    assert metadata["outcome"] == "not_configured"
+    assert metadata["generation_mode"] == "extractive_template"
+    assert metadata["latency_ms"] == 0
+    assert "How can I download my invoice?" not in json.dumps(audit.json())
+
+
 
 def test_draft_abstains_when_no_relevant_evidence(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
