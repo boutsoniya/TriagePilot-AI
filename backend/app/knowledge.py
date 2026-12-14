@@ -31,7 +31,7 @@ def split_into_chunks(text: str, max_chars: int = 700) -> list[str]:
     return chunks
 
 
-def ingest_document(title: str, content: str, source: str, category: str = "general") -> dict:
+def ingest_document(title: str, content: str, source: str, category: str = "general", tenant_id: str = "legacy") -> dict:
     initialize_database()
     document_id = str(uuid4())
     chunks = split_into_chunks(content)
@@ -39,8 +39,8 @@ def ingest_document(title: str, content: str, source: str, category: str = "gene
         raise ValueError("Document content must contain searchable text")
     with get_connection() as connection:
         connection.execute(
-            "INSERT INTO knowledge_documents (document_id, title, source, category) VALUES (?, ?, ?, ?)",
-            (document_id, title, source, category),
+            "INSERT INTO knowledge_documents (document_id, tenant_id, title, source, category) VALUES (?, ?, ?, ?, ?)",
+            (document_id, tenant_id, title, source, category),
         )
         for index, chunk in enumerate(chunks):
             connection.execute(
@@ -52,7 +52,7 @@ def ingest_document(title: str, content: str, source: str, category: str = "gene
     return {"document_id": document_id, "title": title, "source": source, "chunk_count": len(chunks)}
 
 
-def search_knowledge(query: str, limit: int = 5) -> list[dict]:
+def search_knowledge(query: str, limit: int = 5, tenant_id: str = "legacy") -> list[dict]:
     initialize_database()
     query_terms = tokenize(query)
     if not query_terms:
@@ -61,7 +61,8 @@ def search_knowledge(query: str, limit: int = 5) -> list[dict]:
         rows = connection.execute(
             """SELECT c.chunk_id, c.content, d.document_id, d.title, d.source, d.category
                FROM knowledge_chunks c
-               JOIN knowledge_documents d ON d.document_id = c.document_id"""
+               JOIN knowledge_documents d ON d.document_id = c.document_id
+               WHERE d.tenant_id = ?""", (tenant_id,)
         ).fetchall()
     ranked = []
     for row in rows:
