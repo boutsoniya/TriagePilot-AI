@@ -25,6 +25,7 @@ class TicketCreate(BaseModel):
 
 class TicketAccepted(BaseModel):
     ticket_id: UUID = Field(default_factory=uuid4)
+    workflow_execution_id: UUID | None = None
     status: TicketStatus = TicketStatus.received
     received_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -245,3 +246,27 @@ class AuditEvent(BaseModel):
 class AuditEventListResponse(BaseModel):
     events: list[AuditEvent]
     limit: int
+
+
+class WorkflowStageUpdate(BaseModel):
+    stage: str = Field(pattern=r"^(triage|retrieval|drafting|policy_check|human_review|outbox|resolution)$")
+    status: str = Field(pattern=r"^(started|succeeded|failed)$")
+    error_code: str | None = Field(default=None, min_length=1, max_length=80)
+
+
+class WorkflowExecutionResponse(BaseModel):
+    execution_id: UUID
+    ticket_id: UUID
+    status: str
+    current_stage: str
+    retry_count: int
+    started_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None = None
+    error_code: str | None = None
+    events: list[dict] = Field(default_factory=list)
+
+
+class WorkflowMetricsResponse(BaseModel):
+    executions_by_status: dict[str, int]
+    failures_by_stage: list[dict]
