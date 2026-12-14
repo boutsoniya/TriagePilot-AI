@@ -97,12 +97,16 @@ def initialize_database() -> None:
             """
             CREATE TABLE IF NOT EXISTS knowledge_documents (
                 document_id TEXT PRIMARY KEY,
+                tenant_id TEXT NOT NULL DEFAULT 'legacy',
                 title TEXT NOT NULL,
                 source TEXT NOT NULL,
                 category TEXT NOT NULL
             )
             """
         )
+        knowledge_columns = {row["name"] for row in connection.execute("PRAGMA table_info(knowledge_documents)")}
+        if "tenant_id" not in knowledge_columns:
+            connection.execute("ALTER TABLE knowledge_documents ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'legacy'")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS knowledge_chunks (
