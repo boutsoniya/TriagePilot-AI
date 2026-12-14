@@ -164,6 +164,12 @@ def policy_check(request: PolicyCheckRequest) -> PolicyCheckResponse:
 def draft_response(request: DraftRequest, principal: dict = Depends(require_roles("viewer", "reviewer", "admin", "integration"))) -> DraftResponse:
     """Create a cited, evidence-grounded draft or safely abstain/escalate."""
     result = create_draft(request.subject, request.message, request.limit, principal["tenant_id"])
+    if result.get("provider_outcome"):
+        record_audit(principal, "model.draft_execution", "model_execution", uuid4(), metadata={
+            "provider": result["provider"], "model": result["model"],
+            "outcome": result["provider_outcome"], "latency_ms": result["latency_ms"],
+            "generation_mode": result["generation_mode"],
+        })
     return DraftResponse(**result)
 
 
@@ -174,6 +180,12 @@ def create_ticket_draft_for_review(ticket_id: UUID, principal: dict = Depends(re
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     result = create_draft(ticket["subject"], ticket["message"], tenant_id=principal["tenant_id"])
+    if result.get("provider_outcome"):
+        record_audit(principal, "model.draft_execution", "model_execution", uuid4(), metadata={
+            "provider": result["provider"], "model": result["model"],
+            "outcome": result["provider_outcome"], "latency_ms": result["latency_ms"],
+            "generation_mode": result["generation_mode"],
+        })
     review_id = uuid4()
     created_at = datetime.now(timezone.utc)
     create_review_item(
