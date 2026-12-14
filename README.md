@@ -21,10 +21,12 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Evidence-grounded draft endpoint with source citations and safe abstention.
 - Persisted review queue with approve/edit/reject/escalate decisions and reviewer audit fields.
 - Review operations metrics API and dashboard snapshot (ticket volume, pending reviews, and reviewer decision mix).
+- Append-only, tenant-scoped audit events for ticket intake, knowledge ingestion, review creation/decisions, resolution updates, and simulated delivery; SQLite triggers reject event updates and deletes.
 - Explicit ticket resolution tracking, separate from draft approval, with agent note/audit fields and resolution-rate metrics.
 - Approved replies enter a persistent, idempotent outbox; delivery is explicitly simulated and never contacts a customer.
 - Streamlit operator review desk connected to the FastAPI review API, with bearer-token authentication.
 - Role-based authorization for operator endpoints; reviewer audit identity is derived from the verified token.
+- Tenant-scoped audit history API (`GET /audit/events`) with bounded pagination and action filtering.
 - n8n ticket-intake workflow export (requires import and configuration).
 - GitHub Actions backend test and CI workflows (latest review API test run passed).
 
@@ -61,7 +63,7 @@ backend/tests/        API and domain tests
 workflows/            Exported n8n workflow and setup guide
 knowledge_base/       Synthetic sample support documents
 evaluation/           Synthetic golden cases and evaluation scripts
-database/             SQL schema and migrations (to be added)
+database/             SQL schema and migrations
 dashboard/            Streamlit operator review desk
 ```
 
@@ -199,7 +201,8 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add explicit agent-recorded ticket resolution outcomes and separate resolution metrics.
 - [x] Add a persistent outbox for approved replies with idempotent simulated-delivery tracking.
 - [ ] Integrate an authenticated outbound provider with retry/idempotency controls and customer-confirmed delivery/resolution events.
-- [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.\n- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
+- [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.
+- [x] Add immutable audit events for key operational actions and a tenant-scoped audit history API.\n- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
 
 ## Configuration and data safety
 
@@ -254,3 +257,17 @@ Configure `TRIAGEPILOT_API_TOKENS` as a JSON object mapping long random bearer t
 Every configured API token must include a `tenant_id`. Ticket intake derives tenant ownership from the authenticated admin or integration token; clients cannot choose a tenant in the request body. Ticket reads, review queues and decisions, resolution updates, outbox listing/delivery, metrics, knowledge ingestion/search, and evidence-grounded drafting are scoped to that token's tenant. Existing pre-migration tickets and knowledge documents are assigned to the reserved `legacy` tenant and are not visible to newly configured tenants.
 
 Use a distinct integration token for each tenant's n8n intake workflow. Do not share tokens across organizations. This is an MVP boundary, not a production security certification: deploy behind HTTPS, use a managed secret store, add rate limits and audit monitoring, and review database backup/access controls before handling real customer data.
+
+
+## Audit trail
+
+The API appends a minimal audit event after key successful operations: ticket creation, knowledge-document ingestion, review creation and decisions, ticket resolution updates, and simulated outbox delivery. Each event records the tenant, verified actor subject, action, resource identifier, outcome, timestamp, and small non-sensitive metadata. Customer messages, ticket subjects, credentials, draft text, and reviewer free-text notes are deliberately excluded.
+
+Read the current tenant's audit history with:
+
+```bash
+curl http://127.0.0.1:8000/audit/events?limit=50 \
+  -H "Authorization: Bearer <tenant-admin-or-viewer-token>"
+```
+
+Filter by action with `?action_filter=review.decided`. Limits are capped at 200 events per request. The API exposes no update/delete operation, and SQLite triggers reject direct updates or deletes. This is application-level auditability for the MVP, not tamper-proof external compliance storage: production deployments should export events to a separately controlled append-only log service with retention, access monitoring, and backups.
