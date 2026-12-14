@@ -82,7 +82,7 @@ st.subheader("Record a confirmed customer outcome")
 st.caption("Only mark resolved after the support team confirms the issue is fixed. Review approval alone does not count as resolution.")
 with st.form("ticket_resolution_form"):
     resolution_ticket_id = st.text_input("Ticket UUID")
-        resolution_note = st.text_area("Outcome evidence / customer confirmation")
+    resolution_note = st.text_area("Outcome evidence / customer confirmation")
     resolution_value = st.radio("Current outcome", options=["Resolved", "Still open"], horizontal=True)
     submitted = st.form_submit_button("Save ticket outcome")
     if submitted:
@@ -139,6 +139,35 @@ try:
                     st.error(f"Could not record simulated delivery: {exc}")
 except requests.RequestException as exc:
     st.warning(f"Outbox is temporarily unavailable: {exc}")
+
+st.divider()
+st.subheader("Workflow execution monitor")
+st.caption("Look up an execution using the workflow_execution_id returned by POST /tickets.")
+workflow_id = st.text_input("Workflow execution ID", key="workflow_execution_lookup")
+if st.button("Inspect workflow", disabled=not workflow_id.strip()):
+    try:
+        workflow = api_get(f"/workflows/{workflow_id.strip()}")
+        st.session_state["inspected_workflow"] = workflow
+    except requests.HTTPError as exc:
+        st.error(f"Workflow not found or access denied: {exc.response.text}")
+    except requests.RequestException as exc:
+        st.error(f"Could not load workflow: {exc}")
+if st.session_state.get("inspected_workflow"):
+    workflow = st.session_state["inspected_workflow"]
+    st.write(
+        f"**Status:** {workflow['status']} · **Current stage:** {workflow['current_stage']} · "
+        f"**Retries:** {workflow['retry_count']}"
+    )
+    if workflow.get("error_code"):
+        st.warning(f"Last error code: {workflow['error_code']}")
+    st.dataframe(workflow["events"], use_container_width=True, hide_index=True)
+try:
+    workflow_metrics = api_get("/metrics/workflows")
+    st.caption(f"Workflow counts: {workflow_metrics['executions_by_status'] or 'No executions yet'}")
+    if workflow_metrics["failures_by_stage"]:
+        st.dataframe(workflow_metrics["failures_by_stage"], use_container_width=True, hide_index=True)
+except requests.RequestException as exc:
+    st.info(f"Workflow metrics are unavailable: {exc}")
 
 st.subheader("Pending reviews")
 try:
