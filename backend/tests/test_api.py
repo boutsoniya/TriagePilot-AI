@@ -643,6 +643,6 @@ def test_auth_rejects_token_configuration_without_tenant_claim(monkeypatch):
     monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
         "missing-tenant": {"subject": "misconfigured", "role": "admin"}
     }))
-    response = client.get("/reviews")
+    response = client.get("/reviews", headers={"Authorization": "Bearer missing-tenant"})
     assert response.status_code == 503
     assert response.json()["detail"] == "Operator authentication configuration is invalid"
