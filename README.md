@@ -273,3 +273,14 @@ curl http://127.0.0.1:8000/audit/events?limit=50 \
 ```
 
 Filter by action with `?action_filter=review.decided`. Build a resource timeline with `?resource_type=ticket&resource_id=<ticket-uuid>`. Filters can be combined; limits are capped at 200 events per request. The API exposes no update/delete operation, and SQLite triggers reject direct updates or deletes. This is application-level auditability for the MVP, not tamper-proof external compliance storage: production deployments should export events to a separately controlled append-only log service with retention, access monitoring, and backups.
+
+
+## Workflow execution observability
+
+Every accepted ticket receives a workflow execution ID. The API stores an intake event and exposes a tenant-scoped stage timeline:
+
+- `GET /workflows/{execution_id}` — execution status, current stage, retry count, and stage attempts.
+- `POST /workflows/{execution_id}/stages` — integration/admin-only stage updates. Start an attempt, then mark it succeeded or failed with a short error code. A retry is a new attempt; it never overwrites the earlier failure.
+- `GET /metrics/workflows` — execution counts by status and failures grouped by stage/error code.
+
+Stage events are append-only in SQLite. The event metadata intentionally excludes ticket content, prompts, drafts, and credentials. The intake stage is recorded automatically; downstream stages are recorded when the workflow orchestrator calls the stage API. This is instrumentation infrastructure, not proof that every n8n stage is already wired or running. Durations are measured by the API between a stage's start and finish events.
