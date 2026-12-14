@@ -168,3 +168,25 @@ def decide_review_item(
         if cursor.rowcount != 1:
             return None
     return find_review_item(review_id)
+
+
+
+def get_review_metrics() -> dict:
+    """Return aggregate ticket and review counts for the demo metrics endpoint."""
+    initialize_database()
+    with get_connection() as connection:
+        ticket_total = connection.execute(
+            "SELECT COUNT(*) AS count FROM tickets"
+        ).fetchone()["count"]
+        review_total = connection.execute(
+            "SELECT COUNT(*) AS count FROM review_items"
+        ).fetchone()["count"]
+        rows = connection.execute(
+            "SELECT status, COUNT(*) AS count FROM review_items GROUP BY status"
+        ).fetchall()
+    by_status = {row["status"]: row["count"] for row in rows}
+    return {
+        "tickets_total": ticket_total,
+        "reviews_total": review_total,
+        "reviews_by_status": by_status,
+    }
