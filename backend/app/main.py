@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from .auth import require_roles
 
@@ -11,7 +11,7 @@ from .database import (
     list_review_items, save_ticket, get_review_metrics, set_ticket_resolution,
     create_outbox_item, list_outbox_items, simulate_outbox_delivery,
     append_audit_event, list_audit_events,
-    create_workflow_execution, record_workflow_stage, get_workflow_execution, get_workflow_metrics,
+    create_workflow_execution, create_ticket_with_idempotency, record_workflow_stage, get_workflow_execution, get_workflow_metrics,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -85,8 +85,32 @@ def auth_me(principal: dict = Depends(require_roles("viewer", "reviewer", "admin
     status_code=status.HTTP_202_ACCEPTED,
     tags=["tickets"],
 )
-def create_ticket(ticket: TicketCreate, principal: dict = Depends(require_roles("admin", "integration"))) -> TicketAccepted:
-    """Validate and persist a support ticket."""
+def create_ticket(
+    ticket: TicketCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    principal: dict = Depends(require_roles("admin", "integration")),
+) -> TicketAccepted:
+    """Persist a ticket; repeated keyed requests return the original acceptance."""
+    if idempotency_key is not None:
+        if not idempotency_key.strip() or len(idempotency_key) > 200:
+            raise HTTPException(status_code=422, detail="Idempotency-Key must contain 1 to 200 characters")
+        received_at = datetime.now(timezone.utc).isoformat()
+        try:
+            stored, created = create_ticket_with_idempotency(
+                uuid4(), uuid4(), ticket, principal["tenant_id"], idempotency_key.strip(), received_at,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        accepted = TicketAccepted(
+            ticket_id=stored["ticket_id"],
+            workflow_execution_id=stored.get("execution_id", stored.get("workflow_execution_id")),
+            received_at=stored["received_at"],
+        )
+        if created:
+            record_audit(principal, "ticket.created", "ticket", accepted.ticket_id,
+                         metadata={"channel": ticket.channel.value})
+        return accepted
+
     ticket_id = uuid4()
     execution_id = uuid4()
     accepted = TicketAccepted(ticket_id=ticket_id, workflow_execution_id=execution_id)
