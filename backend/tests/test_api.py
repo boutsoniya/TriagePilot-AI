@@ -1,6 +1,7 @@
 """API regression tests for ticket intake, retrieval, triage, policy, and drafting."""
 
 import json
+import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
@@ -700,3 +701,20 @@ def test_audit_log_rejects_reviewer_role(monkeypatch, tmp_path):
         headers={"Authorization": "Bearer test-reviewer-token"},
     )
     assert response.status_code == 403
+
+
+
+def test_audit_events_cannot_be_updated_or_deleted(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Audit immutability", "message": "Verify audit persistence.",
+        "customer_id": "audit-test",
+    })
+    assert created.status_code == 202
+
+    connection = sqlite3.connect(tmp_path / "test_triagepilot.db")
+    with pytest.raises(sqlite3.IntegrityError, match="audit events are immutable"):
+        connection.execute("UPDATE audit_events SET outcome = 'tampered'")
+    with pytest.raises(sqlite3.IntegrityError, match="audit events are immutable"):
+        connection.execute("DELETE FROM audit_events")
+    connection.close()
