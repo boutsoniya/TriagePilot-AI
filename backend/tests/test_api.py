@@ -646,3 +646,57 @@ def test_auth_rejects_token_configuration_without_tenant_claim(monkeypatch):
     response = client.get("/reviews", headers={"Authorization": "Bearer missing-tenant"})
     assert response.status_code == 503
     assert response.json()["detail"] == "Operator authentication configuration is invalid"
+
+
+
+def test_audit_log_records_ticket_creation_without_customer_content(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    ticket = client.post("/tickets", json={
+        "subject": "Private customer subject",
+        "message": "Private customer message must not be copied into audit metadata.",
+        "customer_id": "private-customer-id",
+    })
+    assert ticket.status_code == 202
+    ticket_id = ticket.json()["ticket_id"]
+
+    response = client.get("/audit/events")
+    assert response.status_code == 200
+    events = response.json()["events"]
+    assert len(events) == 1
+    event = events[0]
+    assert event["action"] == "ticket.created"
+    assert event["resource_type"] == "ticket"
+    assert event["resource_id"] == ticket_id
+    assert event["actor_subject"] == "test-admin"
+    assert "Private customer message" not in json.dumps(event)
+    assert "private-customer-id" not in json.dumps(event)
+
+
+def test_audit_log_is_tenant_scoped_and_filterable(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Alpha ticket", "message": "Need account help.",
+        "customer_id": "alpha-customer",
+    })
+    assert created.status_code == 202
+
+    beta_headers = {"Authorization": "Bearer test-beta-token"}
+    beta_events = client.get("/audit/events", headers=beta_headers)
+    assert beta_events.status_code == 200
+    assert beta_events.json()["events"] == []
+
+    alpha_events = client.get("/audit/events?action_filter=ticket.created")
+    assert alpha_events.status_code == 200
+    assert len(alpha_events.json()["events"]) == 1
+
+    invalid_limit = client.get("/audit/events?limit=500")
+    assert invalid_limit.status_code == 422
+
+
+def test_audit_log_rejects_reviewer_role(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.get(
+        "/audit/events",
+        headers={"Authorization": "Bearer test-reviewer-token"},
+    )
+    assert response.status_code == 403
