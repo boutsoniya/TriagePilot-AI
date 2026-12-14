@@ -39,3 +39,8 @@ A ticket starts with `resolution_status = open`. A support agent can record a co
 The ticket detail response exposes the current resolution state. `GET /metrics/summary` now includes open tickets, resolved tickets, and resolution rate (resolved tickets / all tickets).
 
 **Interpretation boundary:** this is an agent-recorded outcome, not an independently verified customer event. Approval of a draft does not imply that a message was sent or that the issue was resolved. Report this as an internal, manually confirmed resolution rate until customer confirmation or support-system integration is available.
+
+
+## Outbound workflow counters
+
+The operations summary also reports queued outbound replies and simulated delivery events. These counts describe the demo outbox state only. A simulated delivery is not evidence that a customer received or read a message.
