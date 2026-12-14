@@ -23,3 +23,10 @@ Metrics are defined before targets. Initial results will be measured on syntheti
 - Track model, prompt, retrieval, and workflow versions.
 - Include representative failures and limitations.
 - Separate synthetic evaluation, internal dogfooding, and real customer deployment results.
+
+
+## MVP operations snapshot
+
+The API exposes `GET /metrics/summary` for the local operator dashboard. It reports total tickets, total review items, pending and decided reviews, decision counts, and approval/edit/rejection/escalation shares among decided review items.
+
+These are workflow-volume and reviewer-decision metrics only. They are not resolution rate, customer satisfaction, saved handling time, or evidence-groundedness. The current schema does not record customer delivery or confirmed resolution, so those outcomes must not be inferred from approval.
