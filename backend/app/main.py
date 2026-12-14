@@ -246,6 +246,8 @@ def metrics_summary() -> MetricsSummary:
         open_tickets=metrics["tickets_total"] - metrics["resolved_tickets"],
         resolved_tickets=metrics["resolved_tickets"],
         resolution_rate=round(metrics["resolved_tickets"] / metrics["tickets_total"], 3) if metrics["tickets_total"] else 0.0,
+        queued_outbound=metrics["queued_outbound"],
+        simulated_deliveries=metrics["simulated_deliveries"],
     )
 
 
