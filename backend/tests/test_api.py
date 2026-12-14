@@ -718,3 +718,23 @@ def test_audit_events_cannot_be_updated_or_deleted(monkeypatch, tmp_path):
     with pytest.raises(sqlite3.IntegrityError, match="audit events are immutable"):
         connection.execute("DELETE FROM audit_events")
     connection.close()
+
+
+
+def test_audit_log_supports_resource_timeline(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    first = client.post("/tickets", json={
+        "subject": "First ticket", "message": "First event.",
+        "customer_id": "timeline-one",
+    }).json()["ticket_id"]
+    client.post("/tickets", json={
+        "subject": "Second ticket", "message": "Second event.",
+        "customer_id": "timeline-two",
+    })
+
+    response = client.get(f"/audit/events?resource_type=ticket&resource_id={first}")
+    assert response.status_code == 200
+    events = response.json()["events"]
+    assert len(events) == 1
+    assert events[0]["resource_id"] == first
+    assert events[0]["action"] == "ticket.created"
