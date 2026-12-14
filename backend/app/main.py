@@ -108,7 +108,7 @@ def create_knowledge_document(document: KnowledgeDocumentCreate, principal: dict
             title=document.title,
             content=document.content,
             source=document.source,
-            category=document.category,
+            category=document.category, tenant_id=principal["tenant_id"],
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -120,9 +120,9 @@ def create_knowledge_document(document: KnowledgeDocumentCreate, principal: dict
     response_model=KnowledgeSearchResponse,
     tags=["knowledge"],
 )
-def retrieve_knowledge(request: KnowledgeSearchRequest) -> KnowledgeSearchResponse:
+def retrieve_knowledge(request: KnowledgeSearchRequest, principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> KnowledgeSearchResponse:
     """Return ranked passages with source metadata for a support query."""
-    results = search_knowledge(request.query, request.limit)
+    results = search_knowledge(request.query, request.limit, principal["tenant_id"])
     return KnowledgeSearchResponse(query=request.query, results=results)
 
 
@@ -142,9 +142,9 @@ def policy_check(request: PolicyCheckRequest) -> PolicyCheckResponse:
 
 
 @app.post("/draft", response_model=DraftResponse, tags=["drafting"])
-def draft_response(request: DraftRequest) -> DraftResponse:
+def draft_response(request: DraftRequest, principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> DraftResponse:
     """Create a cited, evidence-grounded draft or safely abstain/escalate."""
-    result = create_draft(request.subject, request.message, request.limit)
+    result = create_draft(request.subject, request.message, request.limit, principal["tenant_id"])
     return DraftResponse(**result)
 
 
@@ -154,7 +154,7 @@ def create_ticket_draft_for_review(ticket_id: UUID, principal: dict = Depends(re
     ticket = find_ticket(ticket_id, principal["tenant_id"])
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
-    result = create_draft(ticket["subject"], ticket["message"])
+    result = create_draft(ticket["subject"], ticket["message"], tenant_id=principal["tenant_id"])
     review_id = uuid4()
     created_at = datetime.now(timezone.utc)
     create_review_item(
