@@ -63,3 +63,8 @@ Every configured bearer token must have a `tenant_id` in addition to `subject` a
 The `integration` role can create tickets for its assigned tenant but cannot read the operator review queue. Use a separate integration token for each tenant's n8n workflow. Existing pre-migration records are assigned to the reserved `legacy` tenant. Never commit real tokens.
 
 Tenant scoping is an MVP isolation layer, not a production security certification. Use HTTPS, managed secrets, rate limits, monitoring, and infrastructure/database access controls before handling real customer data.
+
+
+## Workflow execution monitor
+
+The dashboard includes a workflow monitor. Paste the `workflow_execution_id` returned by `POST /tickets` to inspect the tenant-scoped stage timeline, retries, stage durations, error codes, and aggregate failure metrics. The dashboard uses the same bearer token and role checks as the API; a viewer, reviewer, or admin can inspect executions within their own tenant.
