@@ -161,3 +161,15 @@ class ReviewDecisionResponse(BaseModel):
     final_response: str | None
     note: str | None
     decided_at: datetime
+
+
+class MetricsSummary(BaseModel):
+    tickets_total: int
+    reviews_total: int
+    pending_reviews: int
+    decided_reviews: int
+    reviews_by_status: dict[str, int]
+    approval_rate: float
+    edit_rate: float
+    rejection_rate: float
+    escalation_rate: float
