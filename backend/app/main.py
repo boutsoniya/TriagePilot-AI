@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, status
 
 from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
-    list_review_items, save_ticket,
+    list_review_items, save_ticket, get_review_metrics,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -30,6 +30,7 @@ from .schemas import (
     TicketAccepted,
     TicketCreate,
     TicketDetail,
+    MetricsSummary,
 )
 
 app = FastAPI(
@@ -197,4 +198,32 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDeci
         status=updated["status"], decision=updated["decision"],
         reviewer=updated["reviewer"], final_response=updated["final_response"],
         note=updated["note"], decided_at=updated["decided_at"],
+    )
+
+
+
+@app.get("/metrics/summary", response_model=MetricsSummary, tags=["metrics"])
+def metrics_summary() -> MetricsSummary:
+    """Return aggregate ticket and human-review outcomes for the operator dashboard."""
+    metrics = get_review_metrics()
+    by_status = metrics["reviews_by_status"]
+    decided = sum(count for status_name, count in by_status.items() if status_name != "pending")
+    approvals = by_status.get("approve", 0)
+    edits = by_status.get("edit", 0)
+    rejections = by_status.get("reject", 0)
+    escalations = by_status.get("escalate", 0)
+
+    def rate(value: int) -> float:
+        return round(value / decided, 3) if decided else 0.0
+
+    return MetricsSummary(
+        tickets_total=metrics["tickets_total"],
+        reviews_total=metrics["reviews_total"],
+        pending_reviews=by_status.get("pending", 0),
+        decided_reviews=decided,
+        reviews_by_status=by_status,
+        approval_rate=rate(approvals),
+        edit_rate=rate(edits),
+        rejection_rate=rate(rejections),
+        escalation_rate=rate(escalations),
     )
