@@ -195,3 +195,34 @@ class TicketResolutionResponse(BaseModel):
     resolution_note: str
     resolved_by: str
     resolved_at: datetime | None
+
+
+class OutboxItem(BaseModel):
+    outbox_id: UUID
+    review_id: UUID
+    ticket_id: UUID
+    customer_id: str
+    message: str
+    status: str
+    delivery_mode: str
+    created_at: datetime
+    delivered_at: datetime | None = None
+    delivered_by: str | None = None
+
+
+class OutboxQueueResponse(BaseModel):
+    items: list[OutboxItem]
+
+
+class SimulatedDeliveryRequest(BaseModel):
+    delivered_by: str = Field(min_length=1, max_length=100)
+    note: str | None = Field(default=None, max_length=500)
+
+
+class SimulatedDeliveryResponse(BaseModel):
+    outbox_id: UUID
+    status: str
+    delivery_mode: str
+    delivered_at: datetime
+    delivered_by: str
+    note: str | None = None
