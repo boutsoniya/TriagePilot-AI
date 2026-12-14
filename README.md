@@ -107,6 +107,8 @@ Load the sample documents into the local SQLite database:
 python -m backend.scripts.seed_knowledge
 ```
 
+By default, sample documents are seeded into the reserved `legacy` tenant. To seed for a configured tenant, set `TRIAGEPILOT_SEED_TENANT_ID` to that tenant's ID before running the script.
+
 Add another approved document:
 
 ```bash
@@ -197,7 +199,7 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add explicit agent-recorded ticket resolution outcomes and separate resolution metrics.
 - [x] Add a persistent outbox for approved replies with idempotent simulated-delivery tracking.
 - [ ] Integrate an authenticated outbound provider with retry/idempotency controls and customer-confirmed delivery/resolution events.
-- [ ] Add authentication, role-based access, and production deployment.
+- [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.\n- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
 
 ## Configuration and data safety
 
@@ -219,7 +221,7 @@ curl http://127.0.0.1:8000/reviews
 
 A reviewer records one of four decisions with `POST /reviews/<review_id>/decision`: `approve`, `edit`, `reject`, or `escalate`. The edit decision requires `edited_response`; every decision records the reviewer, optional note, and timestamp. A review item can only be decided once. Approved text is recorded as `final_response`, but **is not sent to the customer**. Sensitive tickets enter the human-review/escalation path without an automated draft.
 
-This is a review queue with a local visual operator dashboard, not an authenticated reviewer system or outbound messaging integration. Add authentication and role-based authorization before exposing it beyond a controlled demo.
+This review queue uses bearer-token authentication and tenant-scoped access. Outbound messaging remains simulated; configure a dedicated integration token for each tenant's n8n workflow.
 
 
 ## Human review and operator dashboard
@@ -240,11 +242,11 @@ pip install -r dashboard/requirements.txt
 streamlit run dashboard/app.py
 ```
 
-Set `TRIAGEPILOT_API_URL` if the API is not running at `http://127.0.0.1:8000`. The dashboard is currently a local demo without authentication or role-based access. Do not expose it publicly or use real customer data until security controls are added.
+Set `TRIAGEPILOT_API_URL` if the API is not running at `http://127.0.0.1:8000`. Enter a tenant-bound admin, reviewer, or viewer bearer token in the sidebar. Use HTTPS and managed secrets before any non-local deployment.
 
 ## Operator authentication
 
-Configure `TRIAGEPILOT_API_TOKENS` as a JSON object mapping long random bearer tokens to `subject` and `role` values (`admin`, `reviewer`, or `viewer`). Protected endpoints fail closed when the setting is absent or invalid. See [dashboard/README.md](dashboard/README.md) for setup and role permissions. Do not commit real tokens; use HTTPS and network controls before non-local deployment.
+Configure `TRIAGEPILOT_API_TOKENS` as a JSON object mapping long random bearer tokens to `subject`, `role`, and `tenant_id` values. Roles are `admin`, `reviewer`, `viewer`, and `integration`; integration tokens can create tickets and generate tenant-scoped drafts, but cannot use reviewer operations. Protected endpoints fail closed when the setting is absent or invalid. See [dashboard/README.md](dashboard/README.md) for setup and role permissions. Do not commit real tokens; use HTTPS and network controls before non-local deployment.
 
 
 ## Tenant isolation (MVP)
