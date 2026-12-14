@@ -270,4 +270,4 @@ curl http://127.0.0.1:8000/audit/events?limit=50 \
   -H "Authorization: Bearer <tenant-admin-or-viewer-token>"
 ```
 
-Filter by action with `?action_filter=review.decided`. Limits are capped at 200 events per request. The API exposes no update/delete operation, and SQLite triggers reject direct updates or deletes. This is application-level auditability for the MVP, not tamper-proof external compliance storage: production deployments should export events to a separately controlled append-only log service with retention, access monitoring, and backups.
+Filter by action with `?action_filter=review.decided`. Build a resource timeline with `?resource_type=ticket&resource_id=<ticket-uuid>`. Filters can be combined; limits are capped at 200 events per request. The API exposes no update/delete operation, and SQLite triggers reject direct updates or deletes. This is application-level auditability for the MVP, not tamper-proof external compliance storage: production deployments should export events to a separately controlled append-only log service with retention, access monitoring, and backups.
