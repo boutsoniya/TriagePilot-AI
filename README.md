@@ -4,7 +4,7 @@
 
 TriagePilot is an AI-assisted customer support operations platform. It turns incoming support requests into structured, evidence-backed resolution workflows with policy checks, escalation, and human approval for sensitive actions.
 
-> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. Optional Gemini-assisted drafting is now implemented behind a provider adapter, with a deterministic fallback. Vector embeddings and production deployment remain planned. Operator API authentication supports admin, reviewer, and read-only viewer roles using environment-configured bearer tokens.
+> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. Optional Gemini-assisted drafting is now implemented behind a provider adapter, with a deterministic fallback. Vector embeddings and production deployment remain planned. Tenant-scoped ticket, review, outbox, metrics, and knowledge retrieval boundaries are implemented in the MVP. Operator API authentication supports admin, reviewer, and read-only viewer roles using environment-configured bearer tokens.
 
 ## Why this product?
 
@@ -13,9 +13,10 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 ## Current functionality
 
 - FastAPI health endpoint.
+- Tenant-bound bearer-token identities for admin, reviewer, viewer, and integration roles.
 - Validated ticket intake with Pydantic.
-- SQLite persistence for accepted tickets.
-- Ticket retrieval by UUID.
+- SQLite persistence for accepted tickets with tenant ownership and a legacy-data migration.
+- Tenant-scoped ticket retrieval by UUID.
 - Explainable rule-based triage and deterministic policy checks.
 - Evidence-grounded draft endpoint with source citations and safe abstention.
 - Persisted review queue with approve/edit/reject/escalate decisions and reviewer audit fields.
@@ -244,3 +245,10 @@ Set `TRIAGEPILOT_API_URL` if the API is not running at `http://127.0.0.1:8000`. 
 ## Operator authentication
 
 Configure `TRIAGEPILOT_API_TOKENS` as a JSON object mapping long random bearer tokens to `subject` and `role` values (`admin`, `reviewer`, or `viewer`). Protected endpoints fail closed when the setting is absent or invalid. See [dashboard/README.md](dashboard/README.md) for setup and role permissions. Do not commit real tokens; use HTTPS and network controls before non-local deployment.
+
+
+## Tenant isolation (MVP)
+
+Every configured API token must include a `tenant_id`. Ticket intake derives tenant ownership from the authenticated admin or integration token; clients cannot choose a tenant in the request body. Ticket reads, review queues and decisions, resolution updates, outbox listing/delivery, metrics, knowledge ingestion/search, and evidence-grounded drafting are scoped to that token's tenant. Existing pre-migration tickets and knowledge documents are assigned to the reserved `legacy` tenant and are not visible to newly configured tenants.
+
+Use a distinct integration token for each tenant's n8n intake workflow. Do not share tokens across organizations. This is an MVP boundary, not a production security certification: deploy behind HTTPS, use a managed secret store, add rate limits and audit monitoring, and review database backup/access controls before handling real customer data.
