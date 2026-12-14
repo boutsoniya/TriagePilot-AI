@@ -452,3 +452,66 @@ def test_resolution_endpoint_returns_404_for_unknown_ticket(monkeypatch, tmp_pat
         },
     )
     assert response.status_code == 404
+
+
+def test_approved_reply_enters_outbox_and_delivery_is_simulated(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing, select your subscription, and choose Download invoice.",
+    })
+    ticket = client.post("/tickets", json={
+        "subject": "Download invoice",
+        "message": "Where can I download my invoice?",
+        "customer_id": "outbox-customer-001",
+    }).json()
+    review = client.post(f"/tickets/{ticket['ticket_id']}/draft").json()
+    approved = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "approve", "reviewer": "support-agent-01",
+    })
+    assert approved.status_code == 200
+
+    queued = client.get("/outbox")
+    assert queued.status_code == 200
+    assert len(queued.json()["items"]) == 1
+    item = queued.json()["items"][0]
+    assert item["status"] == "queued"
+    assert item["delivery_mode"] == "simulated"
+    assert item["message"] == approved.json()["final_response"]
+
+    delivered = client.post(
+        f"/outbox/{item['outbox_id']}/simulate-delivery",
+        json={"delivered_by": "support-agent-01", "note": "Demo delivery event"},
+    )
+    assert delivered.status_code == 200
+    assert delivered.json()["status"] == "delivered"
+    assert delivered.json()["delivery_mode"] == "simulated"
+
+    duplicate = client.post(
+        f"/outbox/{item['outbox_id']}/simulate-delivery",
+        json={"delivered_by": "support-agent-01"},
+    )
+    assert duplicate.status_code == 409
+    assert client.get("/outbox?status_filter=queued").json()["items"] == []
+    assert len(client.get("/outbox?status_filter=delivered").json()["items"]) == 1
+
+
+def test_edit_decision_does_not_queue_unapproved_outbound_message(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing and choose Download invoice.",
+    })
+    ticket = client.post("/tickets", json={
+        "subject": "Invoice download",
+        "message": "How to download invoice?",
+        "customer_id": "outbox-customer-002",
+    }).json()
+    review = client.post(f"/tickets/{ticket['ticket_id']}/draft").json()
+    edited = client.post(f"/reviews/{review['review_id']}/decision", json={
+        "decision": "edit",
+        "reviewer": "support-agent-01",
+        "edited_response": "Please open Billing and select your invoice.",
+    })
+    assert edited.status_code == 200
+    assert client.get("/outbox").json()["items"] == []
