@@ -142,7 +142,7 @@ def policy_check(request: PolicyCheckRequest) -> PolicyCheckResponse:
 
 
 @app.post("/draft", response_model=DraftResponse, tags=["drafting"])
-def draft_response(request: DraftRequest, principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> DraftResponse:
+def draft_response(request: DraftRequest, principal: dict = Depends(require_roles("viewer", "reviewer", "admin", "integration"))) -> DraftResponse:
     """Create a cited, evidence-grounded draft or safely abstain/escalate."""
     result = create_draft(request.subject, request.message, request.limit, principal["tenant_id"])
     return DraftResponse(**result)
