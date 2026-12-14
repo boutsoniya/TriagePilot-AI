@@ -3,6 +3,9 @@
 Gemini is optional. The deterministic extractive template remains the fallback
 when no provider is configured or a provider request fails.
 """
+import os
+import time
+
 from .knowledge import search_knowledge
 from .llm import generate_with_gemini
 from .triage import check_policy, classify_ticket
@@ -88,17 +91,31 @@ def create_draft(subject: str, message: str, limit: int = 3, tenant_id: str = "l
 
     response = fallback_response
     generation_mode = "extractive_template"
+    provider = "none"
+    model = "deterministic-template"
+    provider_outcome = "not_configured"
+    latency_ms = 0
     reason = "A draft was assembled from retrieved knowledge-base evidence."
-    try:
-        generated = generate_with_gemini(_build_prompt(subject, message, selected))
-        if generated:
-            response = generated
-            generation_mode = "gemini_grounded"
-            reason = "A Gemini draft was generated from retrieved evidence."
-    except Exception:
-        # Provider outages, timeouts, invalid responses, or quota errors must not
-        # break ticket handling. Keep the deterministic evidence-backed fallback.
-        reason = "The model provider was unavailable; the deterministic evidence-backed fallback was used."
+    api_key_configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    if api_key_configured:
+        provider = "gemini"
+        model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        started = time.perf_counter()
+        try:
+            generated = generate_with_gemini(_build_prompt(subject, message, selected))
+            latency_ms = round((time.perf_counter() - started) * 1000)
+            if generated:
+                response = generated
+                generation_mode = "gemini_grounded"
+                provider_outcome = "success"
+                reason = "A Gemini draft was generated from retrieved evidence."
+            else:
+                provider_outcome = "empty_response"
+                reason = "The provider returned no draft; the deterministic evidence-backed fallback was used."
+        except Exception:
+            latency_ms = round((time.perf_counter() - started) * 1000)
+            provider_outcome = "error_fallback"
+            reason = "The model provider was unavailable; the deterministic evidence-backed fallback was used."
 
     review_required = triage["requires_human_review"]
     return {
@@ -110,6 +127,10 @@ def create_draft(subject: str, message: str, limit: int = 3, tenant_id: str = "l
             else reason
         ),
         "generation_mode": generation_mode,
+        "provider": provider,
+        "model": model,
+        "provider_outcome": provider_outcome,
+        "latency_ms": latency_ms,
         "citations": citations,
         "draft": response,
     }
