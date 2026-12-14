@@ -10,9 +10,9 @@ from backend.app.main import app
 @pytest.fixture(autouse=True)
 def configure_test_tokens(monkeypatch):
     monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
-        "test-admin-token": {"subject": "test-admin", "role": "admin"},
-        "test-reviewer-token": {"subject": "verified-reviewer", "role": "reviewer"},
-        "test-viewer-token": {"subject": "read-only-viewer", "role": "viewer"},
+        "test-admin-token": {"subject": "test-admin", "role": "admin", "tenant_id": "tenant-alpha"},
+        "test-reviewer-token": {"subject": "verified-reviewer", "role": "reviewer", "tenant_id": "tenant-alpha"},
+        "test-viewer-token": {"subject": "read-only-viewer", "role": "viewer", "tenant_id": "tenant-alpha"},
     }))
 
 
