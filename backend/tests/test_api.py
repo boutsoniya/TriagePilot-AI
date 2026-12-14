@@ -478,6 +478,9 @@ def test_approved_reply_enters_outbox_and_delivery_is_simulated(monkeypatch, tmp
     assert item["status"] == "queued"
     assert item["delivery_mode"] == "simulated"
     assert item["message"] == approved.json()["final_response"]
+    metrics_queued = client.get("/metrics/summary").json()
+    assert metrics_queued["queued_outbound"] == 1
+    assert metrics_queued["simulated_deliveries"] == 0
 
     delivered = client.post(
         f"/outbox/{item['outbox_id']}/simulate-delivery",
@@ -494,6 +497,9 @@ def test_approved_reply_enters_outbox_and_delivery_is_simulated(monkeypatch, tmp
     assert duplicate.status_code == 409
     assert client.get("/outbox?status_filter=queued").json()["items"] == []
     assert len(client.get("/outbox?status_filter=delivered").json()["items"]) == 1
+    metrics_delivered = client.get("/metrics/summary").json()
+    assert metrics_delivered["queued_outbound"] == 0
+    assert metrics_delivered["simulated_deliveries"] == 1
 
 
 def test_edit_decision_does_not_queue_unapproved_outbound_message(monkeypatch, tmp_path):
