@@ -16,7 +16,7 @@ st.title("TriagePilot — Review Desk")
 st.caption("Inspect evidence-backed drafts. Human decisions stay in control.")
 st.warning(
     "Demo mode: this dashboard has no authentication or role-based access. "
-    "Approval records a decision only; it does not send a customer message."
+    "Approved replies enter a simulated outbox. No email, chat, or API provider is contacted."
 )
 
 
@@ -83,6 +83,51 @@ with st.form("ticket_resolution_form"):
                 st.error("Could not save outcome: {}".format(detail))
             except requests.RequestException as exc:
                 st.error("API request failed: {}".format(exc))
+
+
+st.divider()
+st.subheader("Approved replies — simulated outbox")
+st.caption(
+    "Only explicitly approved replies appear here. Marking one delivered records a demo event; "
+    "it does not send a real email or message."
+)
+try:
+    outbox = api_get("/outbox")
+    if not outbox["items"]:
+        st.info("No approved replies are waiting in the outbox.")
+    for item in outbox["items"]:
+        with st.expander(
+            f'{item["customer_id"]} · {item["ticket_id"]} · {item["status"]}'
+        ):
+            st.text_area(
+                "Approved message",
+                value=item["message"],
+                key=f'outbox-message-{item["outbox_id"]}',
+                disabled=True,
+            )
+            delivered_by = st.text_input(
+                "Operator identifier",
+                key=f'outbox-agent-{item["outbox_id"]}',
+            )
+            if st.button(
+                "Record simulated delivery",
+                key=f'outbox-deliver-{item["outbox_id"]}',
+                disabled=not delivered_by.strip(),
+            ):
+                try:
+                    result = api_post(
+                        f'/outbox/{item["outbox_id"]}/simulate-delivery',
+                        {"delivered_by": delivered_by.strip(),
+                         "note": "Recorded from the TriagePilot demo dashboard"},
+                    )
+                    st.success(
+                        f'Simulated delivery recorded at {result["delivered_at"]}.'
+                    )
+                    st.rerun()
+                except requests.RequestException as exc:
+                    st.error(f"Could not record simulated delivery: {exc}")
+except requests.RequestException as exc:
+    st.warning(f"Outbox is temporarily unavailable: {exc}")
 
 st.subheader("Pending reviews")
 try:
