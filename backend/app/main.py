@@ -2,7 +2,9 @@ import json
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, status
+
+from .auth import require_roles
 
 from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
@@ -52,6 +54,12 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "triagepilot-api"}
 
 
+@app.get("/auth/me", tags=["auth"])
+def auth_me(principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> dict[str, str]:
+    """Return the authenticated operator identity and role."""
+    return {"subject": principal["subject"], "role": principal["role"]}
+
+
 @app.post(
     "/tickets",
     response_model=TicketAccepted,
@@ -93,7 +101,7 @@ def get_ticket(ticket_id: UUID) -> TicketDetail:
     status_code=status.HTTP_201_CREATED,
     tags=["knowledge"],
 )
-def create_knowledge_document(document: KnowledgeDocumentCreate) -> KnowledgeDocumentAccepted:
+def create_knowledge_document(document: KnowledgeDocumentCreate, principal: dict = Depends(require_roles("admin"))) -> KnowledgeDocumentAccepted:
     """Ingest an approved support document and split it into searchable chunks."""
     try:
         result = ingest_document(
@@ -141,7 +149,7 @@ def draft_response(request: DraftRequest) -> DraftResponse:
 
 
 @app.post("/tickets/{ticket_id}/draft", response_model=ReviewItem, status_code=status.HTTP_201_CREATED, tags=["reviews"])
-def create_ticket_draft_for_review(ticket_id: UUID) -> ReviewItem:
+def create_ticket_draft_for_review(ticket_id: UUID, principal: dict = Depends(require_roles("reviewer", "admin"))) -> ReviewItem:
     """Create a cited draft for a persisted ticket and place it in the review queue."""
     ticket = find_ticket(ticket_id)
     if ticket is None:
@@ -163,7 +171,7 @@ def create_ticket_draft_for_review(ticket_id: UUID) -> ReviewItem:
 
 
 @app.get("/reviews", response_model=ReviewQueueResponse, tags=["reviews"])
-def get_review_queue(status_filter: str = "pending") -> ReviewQueueResponse:
+def get_review_queue(status_filter: str = "pending", principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> ReviewQueueResponse:
     """List review items by status."""
     allowed = {"pending", "approve", "edit", "reject", "escalate"}
     if status_filter not in allowed:
@@ -181,7 +189,7 @@ def get_review_queue(status_filter: str = "pending") -> ReviewQueueResponse:
 
 
 @app.post("/reviews/{review_id}/decision", response_model=ReviewDecisionResponse, tags=["reviews"])
-def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDecisionResponse:
+def decide_review(review_id: UUID, request: ReviewDecisionRequest, principal: dict = Depends(require_roles("reviewer", "admin"))) -> ReviewDecisionResponse:
     """Record a reviewer decision; approval does not send a customer message."""
     existing = find_review_item(review_id)
     if existing is None:
@@ -199,7 +207,7 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDeci
     )
     decided_at = datetime.now(timezone.utc)
     updated = decide_review_item(
-        review_id, request.decision.value, request.reviewer,
+        review_id, request.decision.value, principal["subject"],
         final_response, request.note, decided_at.isoformat(),
     )
     if updated is None:
@@ -220,7 +228,7 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest) -> ReviewDeci
 
 
 @app.get("/metrics/summary", response_model=MetricsSummary, tags=["metrics"])
-def metrics_summary() -> MetricsSummary:
+def metrics_summary(principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> MetricsSummary:
     """Return aggregate ticket and human-review outcomes for the operator dashboard."""
     metrics = get_review_metrics()
     by_status = metrics["reviews_by_status"]
@@ -257,12 +265,12 @@ def metrics_summary() -> MetricsSummary:
     tags=["tickets"],
 )
 def record_ticket_resolution(
-    ticket_id: UUID, request: TicketResolutionRequest
+    ticket_id: UUID, request: TicketResolutionRequest, principal: dict = Depends(require_roles("reviewer", "admin"))
 ) -> TicketResolutionResponse:
     """Record an explicit agent-confirmed resolution outcome; this does not send a message."""
     resolved_at = datetime.now(timezone.utc).isoformat() if request.resolved else None
     updated = set_ticket_resolution(
-        ticket_id, request.resolved, request.resolved_by,
+        ticket_id, request.resolved, principal["subject"],
         request.note, resolved_at,
     )
     if updated is None:
@@ -277,7 +285,7 @@ def record_ticket_resolution(
 
 
 @app.get("/outbox", response_model=OutboxQueueResponse, tags=["outbox"])
-def get_outbox(status_filter: str = "queued") -> OutboxQueueResponse:
+def get_outbox(status_filter: str = "queued", principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> OutboxQueueResponse:
     """List outbound messages waiting for simulated delivery."""
     if status_filter not in {"queued", "delivered"}:
         raise HTTPException(status_code=422, detail="status_filter must be queued or delivered")
@@ -304,12 +312,12 @@ def get_outbox(status_filter: str = "queued") -> OutboxQueueResponse:
     tags=["outbox"],
 )
 def mark_simulated_delivery(
-    outbox_id: UUID, request: SimulatedDeliveryRequest
+    outbox_id: UUID, request: SimulatedDeliveryRequest, principal: dict = Depends(require_roles("reviewer", "admin"))
 ) -> SimulatedDeliveryResponse:
     """Record a simulated delivery event; no email/chat/API provider is contacted."""
     delivered_at = datetime.now(timezone.utc).isoformat()
     updated = simulate_outbox_delivery(
-        outbox_id, request.delivered_by, request.note, delivered_at,
+        outbox_id, principal["subject"], request.note, delivered_at,
     )
     if updated is None:
         raise HTTPException(
