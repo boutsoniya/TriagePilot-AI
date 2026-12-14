@@ -37,9 +37,12 @@ def require_roles(*allowed_roles: str) -> Callable:
         if not isinstance(principal, dict):
             raise HTTPException(status_code=401, detail="Invalid bearer token", headers={"WWW-Authenticate": "Bearer"})
         subject, role = principal.get("subject"), principal.get("role")
-        if not isinstance(subject, str) or not subject.strip() or role not in _VALID_ROLES:
+        tenant_id = principal.get("tenant_id")
+        if (not isinstance(subject, str) or not subject.strip()
+                or role not in _VALID_ROLES
+                or not isinstance(tenant_id, str) or not tenant_id.strip()):
             raise HTTPException(status_code=503, detail="Operator authentication configuration is invalid")
         if role not in allowed_roles:
             raise HTTPException(status_code=403, detail="Insufficient role for this operation")
-        return {"subject": subject, "role": role, "tenant_id": principal["tenant_id"]}
+        return {"subject": subject, "role": role, "tenant_id": tenant_id}
     return dependency
