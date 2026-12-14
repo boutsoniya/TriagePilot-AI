@@ -66,18 +66,18 @@ def auth_me(principal: dict = Depends(require_roles("viewer", "reviewer", "admin
     status_code=status.HTTP_202_ACCEPTED,
     tags=["tickets"],
 )
-def create_ticket(ticket: TicketCreate) -> TicketAccepted:
+def create_ticket(ticket: TicketCreate, principal: dict = Depends(require_roles("admin", "integration"))) -> TicketAccepted:
     """Validate and persist a support ticket."""
     ticket_id = uuid4()
     accepted = TicketAccepted(ticket_id=ticket_id)
-    save_ticket(ticket_id, ticket, accepted.received_at.isoformat())
+    save_ticket(ticket_id, ticket, accepted.received_at.isoformat(), principal["tenant_id"])
     return accepted
 
 
 @app.get("/tickets/{ticket_id}", response_model=TicketDetail, tags=["tickets"])
-def get_ticket(ticket_id: UUID) -> TicketDetail:
+def get_ticket(ticket_id: UUID, principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> TicketDetail:
     """Fetch a previously accepted ticket by its unique ID."""
-    record = find_ticket(ticket_id)
+    record = find_ticket(ticket_id, principal["tenant_id"])
     if record is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return TicketDetail(
