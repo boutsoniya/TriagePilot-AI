@@ -34,6 +34,10 @@ class TicketDetail(TicketAccepted):
     message: str
     customer_id: str
     channel: TicketChannel
+    resolution_status: str = "open"
+    resolution_note: str | None = None
+    resolved_by: str | None = None
+    resolved_at: datetime | None = None
 
 
 class KnowledgeDocumentCreate(BaseModel):
@@ -173,3 +177,21 @@ class MetricsSummary(BaseModel):
     edit_rate: float
     rejection_rate: float
     escalation_rate: float
+    open_tickets: int
+    resolved_tickets: int
+    resolution_rate: float
+
+
+
+class TicketResolutionRequest(BaseModel):
+    resolved: bool
+    resolved_by: str = Field(min_length=1, max_length=100)
+    note: str = Field(min_length=1, max_length=2_000)
+
+
+class TicketResolutionResponse(BaseModel):
+    ticket_id: UUID
+    resolution_status: str
+    resolution_note: str
+    resolved_by: str
+    resolved_at: datetime | None
