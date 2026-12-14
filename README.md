@@ -134,6 +134,16 @@ curl -X POST http://127.0.0.1:8000/policy/check -H "Content-Type: application/js
 
 These rules are conservative and require evaluation against a larger labeled dataset before production use.
 
+## Draft and triage evaluation
+
+Run the labeled synthetic evaluation from the repository root:
+
+```bash
+python -m backend.scripts.evaluate_drafts
+```
+
+It creates a temporary database, seeds only the synthetic help-centre documents, and reports category/priority accuracy, triage and policy review accuracy, expected-source recall, draft-vs-abstention accuracy, required-fact phrase coverage, and manually defined forbidden-claim matches. If `GEMINI_API_KEY` is set, it also runs the optional Gemini comparison. These phrase-based checks are transparent heuristics, not a semantic hallucination detector. The CI workflow runs the deterministic evaluation on every push and pull request.
+
 ## Evidence-grounded drafting
 
 Create a draft from an incoming support question:
@@ -173,10 +183,10 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Implement lexical retrieval and evidence-grounded extractive drafting with citations and abstention.
 - [x] Add an importable n8n ticket-intake orchestration workflow (requires instance configuration).
 - [x] Add deterministic policy checks and a persisted human approval queue with a local Streamlit review desk.
-- [x] Add a synthetic retrieval golden set and evaluation script; report execution and larger draft evaluation remain pending.
+- [x] Add synthetic retrieval and labeled draft/triage evaluation sets with reproducible runners.
 - [x] Build local Streamlit operator dashboard and review workflow.
 - [x] Add optional Gemini-grounded drafting with deterministic fallback and regression tests.
-- [ ] Add labeled draft-quality evaluation and model-vs-baseline comparison.
+- [x] Add labeled synthetic draft/triage evaluation with deterministic baseline and optional Gemini comparison (phrase-based heuristic metrics; not semantic factuality).
 - [ ] Add authentication, role-based access, and production deployment.
 
 ## Configuration and data safety
