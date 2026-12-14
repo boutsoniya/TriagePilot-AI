@@ -25,6 +25,7 @@ def initialize_database() -> None:
             """
             CREATE TABLE IF NOT EXISTS tickets (
                 ticket_id TEXT PRIMARY KEY,
+                tenant_id TEXT NOT NULL DEFAULT 'legacy',
                 subject TEXT NOT NULL,
                 message TEXT NOT NULL,
                 customer_id TEXT NOT NULL,
@@ -56,9 +57,9 @@ def initialize_database() -> None:
             )
             """
         )
-        ticket_columns = {
-            row["name"] for row in connection.execute("PRAGMA table_info(tickets)")
-        }
+        ticket_columns = {row["name"] for row in connection.execute("PRAGMA table_info(tickets)")}
+        if "tenant_id" not in ticket_columns:
+            connection.execute("ALTER TABLE tickets ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'legacy'")
         for column_name, column_type in (
             ("resolution_status", "TEXT NOT NULL DEFAULT 'open'"),
             ("resolution_note", "TEXT"),
@@ -114,17 +115,18 @@ def initialize_database() -> None:
         )
 
 
-def save_ticket(ticket_id: UUID, ticket: TicketCreate, received_at: str) -> None:
+def save_ticket(ticket_id: UUID, ticket: TicketCreate, received_at: str, tenant_id: str) -> None:
     initialize_database()
     with get_connection() as connection:
         connection.execute(
             """
             INSERT INTO tickets (
-                ticket_id, subject, message, customer_id, channel, status, received_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ticket_id, tenant_id, subject, message, customer_id, channel, status, received_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(ticket_id),
+                tenant_id,
                 ticket.subject,
                 ticket.message,
                 ticket.customer_id,
@@ -135,12 +137,12 @@ def save_ticket(ticket_id: UUID, ticket: TicketCreate, received_at: str) -> None
         )
 
 
-def find_ticket(ticket_id: UUID) -> dict | None:
+def find_ticket(ticket_id: UUID, tenant_id: str) -> dict | None:
     initialize_database()
     with get_connection() as connection:
         row = connection.execute(
-            "SELECT * FROM tickets WHERE ticket_id = ?",
-            (str(ticket_id),),
+            "SELECT * FROM tickets WHERE ticket_id = ? AND tenant_id = ?",
+            (str(ticket_id), tenant_id),
         ).fetchone()
     return dict(row) if row else None
 
