@@ -21,6 +21,7 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Persisted review queue with approve/edit/reject/escalate decisions and reviewer audit fields.
 - Review operations metrics API and dashboard snapshot (ticket volume, pending reviews, and reviewer decision mix).
 - Explicit ticket resolution tracking, separate from draft approval, with agent note/audit fields and resolution-rate metrics.
+- Approved replies enter a persistent, idempotent outbox; delivery is explicitly simulated and never contacts a customer.
 - Streamlit operator review desk connected to the FastAPI review API.
 - n8n ticket-intake workflow export (requires import and configuration).
 - GitHub Actions backend test and CI workflows (latest review API test run passed).
@@ -85,6 +86,7 @@ The API creates its SQLite database automatically at `data/triagepilot.db`. To u
 
 - Health check: `http://127.0.0.1:8000/health`
 - Review and resolution metrics: `http://127.0.0.1:8000/metrics/summary`
+- Approved-reply outbox: `http://127.0.0.1:8000/outbox`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
 Run tests from the repository root:
@@ -191,7 +193,8 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add optional Gemini-grounded drafting with deterministic fallback and regression tests.
 - [x] Add labeled synthetic draft/triage evaluation with deterministic baseline and optional Gemini comparison (phrase-based heuristic metrics; not semantic factuality).
 - [x] Add explicit agent-recorded ticket resolution outcomes and separate resolution metrics.
-- [ ] Add authenticated outbound delivery integration and customer-confirmed resolution events.
+- [x] Add a persistent outbox for approved replies with idempotent simulated-delivery tracking.
+- [ ] Integrate an authenticated outbound provider with retry/idempotency controls and customer-confirmed delivery/resolution events.
 - [ ] Add authentication, role-based access, and production deployment.
 
 ## Configuration and data safety
