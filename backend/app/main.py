@@ -151,7 +151,7 @@ def draft_response(request: DraftRequest) -> DraftResponse:
 @app.post("/tickets/{ticket_id}/draft", response_model=ReviewItem, status_code=status.HTTP_201_CREATED, tags=["reviews"])
 def create_ticket_draft_for_review(ticket_id: UUID, principal: dict = Depends(require_roles("reviewer", "admin"))) -> ReviewItem:
     """Create a cited draft for a persisted ticket and place it in the review queue."""
-    ticket = find_ticket(ticket_id)
+    ticket = find_ticket(ticket_id, principal["tenant_id"])
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     result = create_draft(ticket["subject"], ticket["message"])
@@ -183,7 +183,7 @@ def get_review_queue(status_filter: str = "pending", principal: dict = Depends(r
             draft=row["draft"] or None, citations=json.loads(row["citations_json"]),
             review_reason=row["review_reason"], status=row["status"], created_at=row["created_at"],
         )
-        for row in list_review_items(status_filter)
+        for row in list_review_items(status_filter, principal["tenant_id"])
     ]
     return ReviewQueueResponse(items=items)
 
@@ -191,7 +191,7 @@ def get_review_queue(status_filter: str = "pending", principal: dict = Depends(r
 @app.post("/reviews/{review_id}/decision", response_model=ReviewDecisionResponse, tags=["reviews"])
 def decide_review(review_id: UUID, request: ReviewDecisionRequest, principal: dict = Depends(require_roles("reviewer", "admin"))) -> ReviewDecisionResponse:
     """Record a reviewer decision; approval does not send a customer message."""
-    existing = find_review_item(review_id)
+    existing = find_review_item(review_id, principal["tenant_id"])
     if existing is None:
         raise HTTPException(status_code=404, detail="Review item not found")
     if existing["status"] != "pending":
@@ -207,7 +207,7 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest, principal: di
     )
     decided_at = datetime.now(timezone.utc)
     updated = decide_review_item(
-        review_id, request.decision.value, principal["subject"],
+        review_id, principal["tenant_id"], request.decision.value, principal["subject"],
         final_response, request.note, decided_at.isoformat(),
     )
     if updated is None:
@@ -230,7 +230,7 @@ def decide_review(review_id: UUID, request: ReviewDecisionRequest, principal: di
 @app.get("/metrics/summary", response_model=MetricsSummary, tags=["metrics"])
 def metrics_summary(principal: dict = Depends(require_roles("viewer", "reviewer", "admin"))) -> MetricsSummary:
     """Return aggregate ticket and human-review outcomes for the operator dashboard."""
-    metrics = get_review_metrics()
+    metrics = get_review_metrics(principal["tenant_id"])
     by_status = metrics["reviews_by_status"]
     decided = sum(count for status_name, count in by_status.items() if status_name != "pending")
     approvals = by_status.get("approve", 0)
@@ -270,7 +270,7 @@ def record_ticket_resolution(
     """Record an explicit agent-confirmed resolution outcome; this does not send a message."""
     resolved_at = datetime.now(timezone.utc).isoformat() if request.resolved else None
     updated = set_ticket_resolution(
-        ticket_id, request.resolved, principal["subject"],
+        ticket_id, principal["tenant_id"], request.resolved, principal["subject"],
         request.note, resolved_at,
     )
     if updated is None:
@@ -290,7 +290,7 @@ def get_outbox(status_filter: str = "queued", principal: dict = Depends(require_
     if status_filter not in {"queued", "delivered"}:
         raise HTTPException(status_code=422, detail="status_filter must be queued or delivered")
     items = []
-    for row in list_outbox_items(status_filter):
+    for row in list_outbox_items(status_filter, principal["tenant_id"]):
         items.append(OutboxItem(
             outbox_id=row["outbox_id"],
             review_id=row["review_id"],
@@ -317,7 +317,7 @@ def mark_simulated_delivery(
     """Record a simulated delivery event; no email/chat/API provider is contacted."""
     delivered_at = datetime.now(timezone.utc).isoformat()
     updated = simulate_outbox_delivery(
-        outbox_id, principal["subject"], request.note, delivered_at,
+        outbox_id, principal["tenant_id"], principal["subject"], request.note, delivered_at,
     )
     if updated is None:
         raise HTTPException(
