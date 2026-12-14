@@ -750,3 +750,67 @@ def test_audit_log_supports_resource_timeline(monkeypatch, tmp_path):
     assert len(events) == 1
     assert events[0]["resource_id"] == first
     assert events[0]["action"] == "ticket.created"
+
+
+def test_ticket_intake_creates_workflow_execution_and_stage_timeline(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Workflow trace", "message": "Need help with an invoice.",
+        "customer_id": "workflow-customer",
+    })
+    assert created.status_code == 202
+    accepted = created.json()
+    assert accepted["workflow_execution_id"]
+    status_response = client.get(f"/workflows/{accepted['workflow_execution_id']}")
+    assert status_response.status_code == 200
+    body = status_response.json()
+    assert body["ticket_id"] == accepted["ticket_id"]
+    assert body["status"] == "running"
+    assert [(event["stage"], event["status"]) for event in body["events"]] == [("intake", "succeeded")]
+
+
+def test_workflow_stage_attempts_record_duration_failure_and_retry(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Workflow retry", "message": "Need help.",
+        "customer_id": "workflow-retry",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    headers = {"Authorization": "Bearer test-integration-token"}
+
+    started = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                          json={"stage": "retrieval", "status": "started"})
+    assert started.status_code == 200
+    failed = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                         json={"stage": "retrieval", "status": "failed", "error_code": "RETRIEVAL_TIMEOUT"})
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "failed"
+
+    retry_started = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                                json={"stage": "retrieval", "status": "started"})
+    assert retry_started.status_code == 200
+    assert retry_started.json()["retry_count"] == 1
+    completed = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                            json={"stage": "retrieval", "status": "succeeded"})
+    assert completed.status_code == 200
+    events = completed.json()["events"]
+    assert [event["status"] for event in events if event["stage"] == "retrieval"] == [
+        "started", "failed", "started", "succeeded"
+    ]
+    assert events[-1]["duration_ms"] is not None
+    assert client.get("/metrics/workflows").json()["executions_by_status"]["running"] == 1
+
+
+def test_workflow_tenant_isolation_and_role_permissions(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Tenant workflow", "message": "A request.",
+        "customer_id": "tenant-workflow",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    beta_headers = {"Authorization": "Bearer test-beta-token"}
+    assert client.get(f"/workflows/{execution_id}", headers=beta_headers).status_code == 404
+    reviewer_headers = {"Authorization": "Bearer test-reviewer-token"}
+    denied = client.post(f"/workflows/{execution_id}/stages", headers=reviewer_headers,
+                         json={"stage": "triage", "status": "started"})
+    assert denied.status_code == 403
