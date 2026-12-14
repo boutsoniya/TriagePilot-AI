@@ -1,10 +1,22 @@
 """API regression tests for ticket intake, retrieval, triage, policy, and drafting."""
 
+import json
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
 
-client = TestClient(app)
+
+@pytest.fixture(autouse=True)
+def configure_test_tokens(monkeypatch):
+    monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
+        "test-admin-token": {"subject": "test-admin", "role": "admin"},
+        "test-reviewer-token": {"subject": "verified-reviewer", "role": "reviewer"},
+        "test-viewer-token": {"subject": "read-only-viewer", "role": "viewer"},
+    }))
+
+
+client = TestClient(app, headers={"Authorization": "Bearer test-admin-token"})
 
 
 def isolate_database(monkeypatch, tmp_path):
@@ -521,3 +533,49 @@ def test_edit_decision_does_not_queue_unapproved_outbound_message(monkeypatch, t
     })
     assert edited.status_code == 200
     assert client.get("/outbox").json()["items"] == []
+
+
+
+def test_protected_routes_fail_closed_when_auth_is_not_configured(monkeypatch):
+    monkeypatch.delenv("TRIAGEPILOT_API_TOKENS", raising=False)
+    response = client.get("/reviews")
+    assert response.status_code == 503
+
+
+def test_protected_routes_reject_missing_or_invalid_bearer_token():
+    missing = client.get("/reviews", headers={"Authorization": ""})
+    invalid = client.get("/reviews", headers={"Authorization": "Bearer invalid-token"})
+    assert missing.status_code == 401
+    assert invalid.status_code == 401
+
+
+def test_viewer_can_read_but_cannot_create_review_drafts(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    headers = {"Authorization": "Bearer test-viewer-token"}
+    assert client.get("/reviews", headers=headers).status_code == 200
+    ticket = client.post("/tickets", json={
+        "subject": "Invoice help", "message": "Where is my invoice?",
+        "customer_id": "auth-viewer-customer",
+    }).json()
+    denied = client.post(f"/tickets/{ticket['ticket_id']}/draft", headers=headers)
+    assert denied.status_code == 403
+
+
+def test_reviewer_identity_comes_from_verified_token_not_request_body(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing and choose Download invoice.",
+    })
+    ticket = client.post("/tickets", json={
+        "subject": "Download invoice", "message": "How can I download my invoice?",
+        "customer_id": "auth-reviewer-customer",
+    }).json()
+    review = client.post(f"/tickets/{ticket['ticket_id']}/draft").json()
+    response = client.post(
+        f"/reviews/{review['review_id']}/decision",
+        headers={"Authorization": "Bearer test-reviewer-token"},
+        json={"decision": "approve", "reviewer": "spoofed-admin"},
+    )
+    assert response.status_code == 200
+    assert response.json()["reviewer"] == "verified-reviewer"
