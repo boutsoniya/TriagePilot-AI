@@ -127,3 +127,12 @@ Local-first MVP:
 - Streamlit dashboard after the workflow contract stabilizes.
 
 Deployment and production integrations are later milestones, not assumed to exist in the current repository.
+
+
+## Approved reply outbox
+
+An approved review decision creates one persistent outbox item keyed uniquely to its review. The item contains the approved response and customer reference, and starts in `queued` status. The operator can inspect it through `GET /outbox`.
+
+The demo's `POST /outbox/{outbox_id}/simulate-delivery` endpoint records a single simulated delivery event, including operator and timestamp. It is idempotent at the state-transition level: a second attempt cannot mark the same item delivered again. No SMTP, email, chat, or customer API provider is configured or contacted. The dashboard labels this action as simulated.
+
+An edit decision does not enqueue a message: the revised text must go through a separate explicit approval before it can enter the outbox. Sensitive or draftless tickets cannot be approved by the existing review gate and therefore cannot enter the outbox through this flow.
