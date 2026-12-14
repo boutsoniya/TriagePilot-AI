@@ -180,6 +180,8 @@ class MetricsSummary(BaseModel):
     open_tickets: int
     resolved_tickets: int
     resolution_rate: float
+    queued_outbound: int
+    simulated_deliveries: int
 
 
 
