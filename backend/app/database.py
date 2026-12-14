@@ -127,6 +127,16 @@ def initialize_database() -> None:
             "CREATE INDEX IF NOT EXISTS idx_audit_tenant_created ON audit_events(tenant_id, created_at)"
         )
         connection.execute(
+            """CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+               BEFORE UPDATE ON audit_events
+               BEGIN SELECT RAISE(ABORT, 'audit events are immutable'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+               BEFORE DELETE ON audit_events
+               BEGIN SELECT RAISE(ABORT, 'audit events are immutable'); END"""
+        )
+        connection.execute(
             """
             CREATE TABLE IF NOT EXISTS knowledge_chunks (
                 chunk_id TEXT PRIMARY KEY,
