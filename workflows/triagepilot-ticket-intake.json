@@ -177,6 +177,174 @@
         1380,
         300
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'triage', status: 'started' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
+      },
+      "id": "b2d0a1a0-0001-4000-8000-000000000001",
+      "name": "Start Triage Trace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        570,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'triage', status: 'succeeded' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
+      },
+      "id": "b2d0a1a0-0002-4000-8000-000000000002",
+      "name": "Complete Triage Trace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        790,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'human_review', status: 'started' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
+      },
+      "id": "b2d0a1a0-0003-4000-8000-000000000003",
+      "name": "Start Human Review Trace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1110,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'human_review', status: 'succeeded' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
+      },
+      "id": "b2d0a1a0-0004-4000-8000-000000000004",
+      "name": "Complete Human Review Trace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1370,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'drafting', status: 'started' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
+      },
+      "id": "b2d0a1a0-0005-4000-8000-000000000005",
+      "name": "Start Drafting Trace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1110,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'drafting', status: 'succeeded' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
+      },
+      "id": "b2d0a1a0-0006-4000-8000-000000000006",
+      "name": "Complete Drafting Trace",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1370,
+        500
+      ]
     }
   ],
   "connections": {
@@ -195,7 +363,7 @@
       "main": [
         [
           {
-            "node": "Classify and Prioritize",
+            "node": "Start Triage Trace",
             "type": "main",
             "index": 0
           }
@@ -206,7 +374,7 @@
       "main": [
         [
           {
-            "node": "Human Review Needed?",
+            "node": "Complete Triage Trace",
             "type": "main",
             "index": 0
           }
@@ -217,14 +385,14 @@
       "main": [
         [
           {
-            "node": "Prepare Human Review Handoff",
+            "node": "Start Human Review Trace",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Create Evidence-Grounded Draft",
+            "node": "Start Drafting Trace",
             "type": "main",
             "index": 0
           }
@@ -235,7 +403,7 @@
       "main": [
         [
           {
-            "node": "Return Workflow Result",
+            "node": "Complete Human Review Trace",
             "type": "main",
             "index": 0
           }
@@ -243,6 +411,72 @@
       ]
     },
     "Create Evidence-Grounded Draft": {
+      "main": [
+        [
+          {
+            "node": "Complete Drafting Trace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Triage Trace": {
+      "main": [
+        [
+          {
+            "node": "Classify and Prioritize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete Triage Trace": {
+      "main": [
+        [
+          {
+            "node": "Human Review Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Human Review Trace": {
+      "main": [
+        [
+          {
+            "node": "Prepare Human Review Handoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete Human Review Trace": {
+      "main": [
+        [
+          {
+            "node": "Return Workflow Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Drafting Trace": {
+      "main": [
+        [
+          {
+            "node": "Create Evidence-Grounded Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete Drafting Trace": {
       "main": [
         [
           {
