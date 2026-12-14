@@ -19,6 +19,7 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Explainable rule-based triage and deterministic policy checks.
 - Evidence-grounded draft endpoint with source citations and safe abstention.
 - Persisted review queue with approve/edit/reject/escalate decisions and reviewer audit fields.
+- Review operations metrics API and dashboard snapshot (ticket volume, pending reviews, and reviewer decision mix).
 - Streamlit operator review desk connected to the FastAPI review API.
 - n8n ticket-intake workflow export (requires import and configuration).
 - GitHub Actions backend test and CI workflows (latest review API test run passed).
@@ -82,6 +83,7 @@ uvicorn backend.app.main:app --reload
 The API creates its SQLite database automatically at `data/triagepilot.db`. To use another path, set `DATABASE_PATH` in your environment.
 
 - Health check: `http://127.0.0.1:8000/health`
+- Review metrics: `http://127.0.0.1:8000/metrics/summary`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 
 Run tests from the repository root:
