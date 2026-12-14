@@ -228,3 +228,20 @@ class SimulatedDeliveryResponse(BaseModel):
     delivered_at: datetime
     delivered_by: str
     note: str | None = None
+
+
+
+class AuditEvent(BaseModel):
+    event_id: UUID
+    actor_subject: str
+    action: str
+    resource_type: str
+    resource_id: str
+    outcome: str
+    metadata: dict[str, str | int | float | bool | None]
+    created_at: datetime
+
+
+class AuditEventListResponse(BaseModel):
+    events: list[AuditEvent]
+    limit: int
