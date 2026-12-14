@@ -393,3 +393,62 @@ def test_metrics_summary_tracks_review_outcomes(monkeypatch, tmp_path):
     assert summary["decided_reviews"] == 1
     assert summary["reviews_by_status"]["approve"] == 1
     assert summary["approval_rate"] == 1.0
+
+
+
+def test_ticket_resolution_is_separate_from_review_approval(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    ticket_response = client.post("/tickets", json={
+        "subject": "Cannot access invoice",
+        "message": "I cannot find my latest invoice.",
+        "customer_id": "resolution-customer-01",
+    })
+    assert ticket_response.status_code == 202
+    ticket_id = ticket_response.json()["ticket_id"]
+
+    before = client.get(f"/tickets/{ticket_id}").json()
+    assert before["resolution_status"] == "open"
+    assert before["resolved_at"] is None
+
+    resolved = client.post(f"/tickets/{ticket_id}/resolution", json={
+        "resolved": True,
+        "resolved_by": "support-agent-01",
+        "note": "Customer confirmed invoice is now accessible.",
+    })
+    assert resolved.status_code == 200
+    assert resolved.json()["resolution_status"] == "resolved"
+    assert resolved.json()["resolved_by"] == "support-agent-01"
+    assert resolved.json()["resolved_at"] is not None
+
+    detail = client.get(f"/tickets/{ticket_id}").json()
+    assert detail["resolution_status"] == "resolved"
+    assert detail["resolution_note"] == "Customer confirmed invoice is now accessible."
+
+    metrics = client.get("/metrics/summary").json()
+    assert metrics["tickets_total"] == 1
+    assert metrics["resolved_tickets"] == 1
+    assert metrics["open_tickets"] == 0
+    assert metrics["resolution_rate"] == 1.0
+
+    reopened = client.post(f"/tickets/{ticket_id}/resolution", json={
+        "resolved": False,
+        "resolved_by": "support-agent-01",
+        "note": "Customer reports the issue has returned.",
+    })
+    assert reopened.status_code == 200
+    assert reopened.json()["resolution_status"] == "open"
+    assert reopened.json()["resolved_at"] is None
+    assert client.get("/metrics/summary").json()["resolution_rate"] == 0.0
+
+
+def test_resolution_endpoint_returns_404_for_unknown_ticket(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.post(
+        "/tickets/00000000-0000-0000-0000-000000000001/resolution",
+        json={
+            "resolved": True,
+            "resolved_by": "support-agent-01",
+            "note": "Confirmed resolved.",
+        },
+    )
+    assert response.status_code == 404
