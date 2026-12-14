@@ -752,6 +752,61 @@ def test_audit_log_supports_resource_timeline(monkeypatch, tmp_path):
     assert events[0]["action"] == "ticket.created"
 
 
+
+def test_ticket_intake_idempotency_replays_original_acceptance(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    headers = {"Idempotency-Key": "provider-event-123"}
+    payload = {"subject": "Idempotent intake", "message": "Please help with billing.", "customer_id": "idempotent-customer"}
+    first = client.post("/tickets", headers=headers, json=payload)
+    replay = client.post("/tickets", headers=headers, json=payload)
+    assert first.status_code == replay.status_code == 202
+    assert replay.json() == first.json()
+    assert client.get("/metrics/summary").json()["tickets_total"] == 1
+    assert len(client.get("/audit/events").json()["events"]) == 1
+
+
+def test_ticket_intake_idempotency_rejects_key_reuse_with_changed_payload(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    headers = {"Idempotency-Key": "provider-event-456"}
+    first = client.post("/tickets", headers=headers, json={
+        "subject": "Original", "message": "Original message.", "customer_id": "customer-1",
+    })
+    changed = client.post("/tickets", headers=headers, json={
+        "subject": "Changed", "message": "Different message.", "customer_id": "customer-1",
+    })
+    assert first.status_code == 202
+    assert changed.status_code == 409
+    assert client.get("/metrics/summary").json()["tickets_total"] == 1
+
+
+def test_ticket_idempotency_keys_are_scoped_to_tenant(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    payload = {"subject": "Tenant key", "message": "A request.", "customer_id": "tenant-customer"}
+    alpha = client.post("/tickets", headers={"Idempotency-Key": "same-event"}, json=payload)
+    beta = client.post("/tickets", headers={
+        "Authorization": "Bearer test-beta-token", "Idempotency-Key": "same-event",
+    }, json=payload)
+    assert alpha.status_code == beta.status_code == 202
+    assert alpha.json()["ticket_id"] != beta.json()["ticket_id"]
+
+
+def test_successful_workflow_stage_cannot_be_started_again(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "No retry after success", "message": "Need help.",
+        "customer_id": "workflow-success",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    headers = {"Authorization": "Bearer test-integration-token"}
+    assert client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                       json={"stage": "retrieval", "status": "started"}).status_code == 200
+    assert client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                       json={"stage": "retrieval", "status": "succeeded"}).status_code == 200
+    duplicate = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                            json={"stage": "retrieval", "status": "started"})
+    assert duplicate.status_code == 409
+
+
 def test_ticket_intake_creates_workflow_execution_and_stage_timeline(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
     created = client.post("/tickets", json={
