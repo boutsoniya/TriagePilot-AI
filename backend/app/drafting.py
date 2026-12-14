@@ -91,31 +91,34 @@ def create_draft(subject: str, message: str, limit: int = 3, tenant_id: str = "l
 
     response = fallback_response
     generation_mode = "extractive_template"
-    provider = "none"
-    model = "deterministic-template"
+    api_key_configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    provider = "gemini" if api_key_configured else "none"
+    model = (os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash") if api_key_configured else "deterministic-template"
     provider_outcome = "not_configured"
     latency_ms = 0
     reason = "A draft was assembled from retrieved knowledge-base evidence."
-    api_key_configured = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    if api_key_configured:
+    started = time.perf_counter()
+    try:
+        # The adapter returns None when no key is configured; calling it also
+        # keeps the provider seam straightforward to test with a mock.
+        generated = generate_with_gemini(_build_prompt(subject, message, selected))
+        latency_ms = round((time.perf_counter() - started) * 1000)
+        if generated:
+            response = generated
+            generation_mode = "gemini_grounded"
+            provider = "gemini"
+            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+            provider_outcome = "success"
+            reason = "A Gemini draft was generated from retrieved evidence."
+        elif api_key_configured:
+            provider_outcome = "empty_response"
+            reason = "The provider returned no draft; the deterministic evidence-backed fallback was used."
+    except Exception:
+        latency_ms = round((time.perf_counter() - started) * 1000)
         provider = "gemini"
         model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-        started = time.perf_counter()
-        try:
-            generated = generate_with_gemini(_build_prompt(subject, message, selected))
-            latency_ms = round((time.perf_counter() - started) * 1000)
-            if generated:
-                response = generated
-                generation_mode = "gemini_grounded"
-                provider_outcome = "success"
-                reason = "A Gemini draft was generated from retrieved evidence."
-            else:
-                provider_outcome = "empty_response"
-                reason = "The provider returned no draft; the deterministic evidence-backed fallback was used."
-        except Exception:
-            latency_ms = round((time.perf_counter() - started) * 1000)
-            provider_outcome = "error_fallback"
-            reason = "The model provider was unavailable; the deterministic evidence-backed fallback was used."
+        provider_outcome = "error_fallback"
+        reason = "The model provider was unavailable; the deterministic evidence-backed fallback was used."
 
     review_required = triage["requires_human_review"]
     return {
