@@ -8,7 +8,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 _bearer = HTTPBearer(auto_error=False)
-_VALID_ROLES = {"admin", "reviewer", "viewer"}
+_VALID_ROLES = {"admin", "reviewer", "viewer", "integration"}
 
 
 def _configured_tokens() -> dict:
@@ -41,5 +41,5 @@ def require_roles(*allowed_roles: str) -> Callable:
             raise HTTPException(status_code=503, detail="Operator authentication configuration is invalid")
         if role not in allowed_roles:
             raise HTTPException(status_code=403, detail="Insufficient role for this operation")
-        return {"subject": subject, "role": role}
+        return {"subject": subject, "role": role, "tenant_id": principal["tenant_id"]}
     return dependency
