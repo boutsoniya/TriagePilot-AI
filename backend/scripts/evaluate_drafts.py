@@ -80,11 +80,7 @@ def evaluate(provider_name: str, provider) -> dict:
         counts["policy_review_correct"] += policy["requires_human_review"] == case["expected_policy_review"]
         if expected_source:
             counts["expected_source_found"] += any(c["source"] == expected_source for c in citations)
-        expected_no_draft = case["expected_human_review"] or expected_source is None
-        if expected_no_draft:
-            counts["abstention_or_review_correct"] += result["draft"] is None
-        else:
-            counts["abstention_or_review_correct"] += result["draft"] is not None
+        counts["abstention_or_review_correct"] += (result["draft"] is not None) == case["expected_draft"]
 
         facts = case["required_facts"]
         counts["required_fact_total"] += len(facts)
@@ -136,11 +132,12 @@ def main() -> None:
         os.environ["DATABASE_PATH"] = str(Path(temp_dir) / "evaluation.sqlite3")
         seed_documents()
 
+        gemini_provider = drafting.generate_with_gemini
         baseline = evaluate("deterministic_template", lambda _prompt: None)
         print(json.dumps(baseline, indent=2))
 
         if os.getenv("GEMINI_API_KEY", "").strip():
-            gemini = evaluate("gemini_optional", drafting.generate_with_gemini)
+            gemini = evaluate("gemini_optional", gemini_provider)
             print("\nGemini comparison:")
             print(json.dumps(gemini, indent=2))
         else:
