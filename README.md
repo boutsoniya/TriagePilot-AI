@@ -4,7 +4,7 @@
 
 TriagePilot is an AI-assisted customer support operations platform. It turns incoming support requests into structured, evidence-backed resolution workflows with policy checks, escalation, and human approval for sensitive actions.
 
-> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. LLM reasoning, vector embeddings, authentication, and production deployment remain planned.
+> Project status: **working MVP foundation**. Ticket intake, SQLite persistence, rule-based triage, lexical knowledge retrieval, evidence-grounded extractive drafts, a persisted human-review API, an n8n workflow export, and a Streamlit review desk are implemented. Optional Gemini-assisted drafting is now implemented behind a provider adapter, with a deterministic fallback. Vector embeddings, authentication, and production deployment remain planned.
 
 ## Why this product?
 
@@ -41,7 +41,7 @@ TriagePilot is decision support, not an autonomous authority for refunds, accoun
 - **SQLite (current)** — local ticket persistence.
 - **n8n (workflow export added)** — starter ticket intake, triage, and draft-routing workflow; instance configuration remains required.
 - **Supabase PostgreSQL + pgvector (planned)** — managed persistence and vector retrieval.
-- **LLM provider (planned)** — model-backed classification and drafting behind a provider boundary.
+- **Gemini (optional, drafting only)** — grounded draft generation through a provider adapter; deterministic fallback works when no key is configured or the provider fails. Triage remains rule-based.
 - **Streamlit (implemented)** — lightweight local operator review desk.
 - **Evaluation (baseline added)** — synthetic retrieval golden cases and a reproducible evaluation script.
 
@@ -144,7 +144,7 @@ curl -X POST http://127.0.0.1:8000/draft -H "Content-Type: application/json" -d 
 
 The response includes a status, draft text, triage and policy decisions, and citations pointing to the exact retrieved knowledge-base chunks. If no sufficiently relevant evidence is found, the API returns `abstained` with no draft. Sensitive actions, security signals, and possible credential disclosures enter the persisted human-review queue without an automated draft when using the ticket review endpoint.
 
-**Important:** this milestone uses a deterministic extractive template, not an LLM. It does not invent an answer, send a message, issue refunds, or change accounts.
+**Generation modes:** without `GEMINI_API_KEY`, drafting uses the deterministic extractive template. With a configured key, the optional Gemini provider drafts from retrieved passages; the application retains retrieval citations separately. If the provider fails, the deterministic fallback is used. Triage remains rule-based. Model output is still a proposal for human review: it does not send a message, issue refunds, or change accounts.
 
 ## Example API request
 
@@ -172,9 +172,12 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add synthetic knowledge documents and knowledge ingestion API.
 - [x] Implement lexical retrieval and evidence-grounded extractive drafting with citations and abstention.
 - [x] Add an importable n8n ticket-intake orchestration workflow (requires instance configuration).
-- [x] Add deterministic policy checks; human approval UI and workflow remain pending.
+- [x] Add deterministic policy checks and a persisted human approval queue with a local Streamlit review desk.
 - [x] Add a synthetic retrieval golden set and evaluation script; report execution and larger draft evaluation remain pending.
-- [ ] Build operator dashboard and deployment.
+- [x] Build local Streamlit operator dashboard and review workflow.
+- [x] Add optional Gemini-grounded drafting with deterministic fallback and regression tests.
+- [ ] Add labeled draft-quality evaluation and model-vs-baseline comparison.
+- [ ] Add authentication, role-based access, and production deployment.
 
 ## Configuration and data safety
 
@@ -194,9 +197,9 @@ curl -X POST http://127.0.0.1:8000/tickets/<ticket_id>/draft
 curl http://127.0.0.1:8000/reviews
 ```
 
-A reviewer records one of four decisions with `POST /reviews/<review_id>/decision`: `approve`, `edit`, `reject`, or `escalate`. The edit decision requires `edited_response`; every decision records the reviewer, optional note, and timestamp. A review item can only be decided once. Approved text is recorded as `final_response`, but **is not sent to the customer**. Sensitive tickets are blocked from this draft-creation path and remain in the human-review/escalation path.
+A reviewer records one of four decisions with `POST /reviews/<review_id>/decision`: `approve`, `edit`, `reject`, or `escalate`. The edit decision requires `edited_response`; every decision records the reviewer, optional note, and timestamp. A review item can only be decided once. Approved text is recorded as `final_response`, but **is not sent to the customer**. Sensitive tickets enter the human-review/escalation path without an automated draft.
 
-This is an API-level review queue, not yet a visual agent dashboard, authenticated reviewer system, or outbound messaging integration. Add authentication and role-based authorization before exposing it beyond a controlled demo.
+This is a review queue with a local visual operator dashboard, not an authenticated reviewer system or outbound messaging integration. Add authentication and role-based authorization before exposing it beyond a controlled demo.
 
 
 ## Human review and operator dashboard
