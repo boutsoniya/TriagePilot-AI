@@ -3,6 +3,7 @@
 Run from the repository root:
     python -m backend.scripts.seed_knowledge
 """
+import os
 from pathlib import Path
 
 from backend.app.knowledge import ingest_document
@@ -26,6 +27,7 @@ def main() -> None:
             source=f"sample_documents/{path.name}",
             category=category,
             content=content,
+            tenant_id=os.getenv("TRIAGEPILOT_SEED_TENANT_ID", "legacy"),
         )
         print(f"Loaded {result['title']}: {result['chunk_count']} chunks ({result['document_id']})")
 
