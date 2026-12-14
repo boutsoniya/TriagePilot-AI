@@ -1,7 +1,7 @@
 import os
 import sqlite3
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from .schemas import TicketCreate
 
@@ -489,7 +489,7 @@ def record_workflow_stage(
         if execution is None:
             return None
         prior = connection.execute(
-            """SELECT attempt, started_at FROM workflow_stage_events
+            """SELECT attempt, started_at, status FROM workflow_stage_events
                WHERE execution_id = ? AND stage = ? ORDER BY rowid DESC LIMIT 1""",
             (str(execution_id), stage),
         ).fetchone()
@@ -501,7 +501,7 @@ def record_workflow_stage(
                 """INSERT INTO workflow_stage_events
                    (event_id, execution_id, tenant_id, stage, status, attempt, started_at)
                    VALUES (?, ?, ?, ?, 'started', ?, ?)""",
-                (str(UUID(int=UUID(str(execution_id)).int ^ __import__('uuid').uuid4().int)), str(execution_id), tenant_id, stage, attempt, occurred_at),
+                (str(uuid4()), str(execution_id), tenant_id, stage, attempt, occurred_at),
             )
             connection.execute(
                 """UPDATE workflow_executions SET status='running', current_stage=?,
@@ -519,7 +519,7 @@ def record_workflow_stage(
                 """INSERT INTO workflow_stage_events
                    (event_id, execution_id, tenant_id, stage, status, attempt, started_at, completed_at, duration_ms, error_code)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (str(__import__('uuid').uuid4()), str(execution_id), tenant_id, stage, stage_status, prior["attempt"], started_at, occurred_at, elapsed, error_code),
+                (str(uuid4()), str(execution_id), tenant_id, stage, stage_status, prior["attempt"], started_at, occurred_at, elapsed, error_code),
             )
             terminal = stage_status == "succeeded" and stage == "resolution"
             failed = stage_status == "failed"
