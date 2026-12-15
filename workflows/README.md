@@ -61,3 +61,10 @@ All stage updates call `POST /workflows/{execution_id}/stages` with the dedicate
 The dashboard's **Workflow execution monitor** accepts the execution ID returned by ticket intake and displays its stage timeline, retries, errors, and tenant-scoped workflow metrics.
 
 This is workflow instrumentation, not a claim that the exported workflow is deployed or active. The export remains inactive until imported, configured, and tested in an actual n8n instance. Retrieval is currently part of the `/draft` request and is not separately timed by this starter workflow.
+
+
+## Duplicate stage-event protection
+
+Stage updates may include an `Idempotency-Key` header (1–200 characters). Keys are scoped to the tenant and workflow execution. Replaying the same key with the same stage, status, and error code returns the current execution without appending a duplicate event. Reusing that key for a different update returns HTTP 409. The key record and stage event are committed atomically.
+
+The exported workflow uses deterministic keys derived from its workflow execution ID, stage, and transition. This makes repeated delivery of the same transition safe. If an operator intentionally retries a failed stage, use a **new** key for the new `started` transition (for example, append an explicit retry number); keep the matching completion transition on its own distinct key. A successful stage cannot be retried.
