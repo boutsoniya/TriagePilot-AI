@@ -465,8 +465,10 @@ def update_workflow_stage(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if result is None:
         raise HTTPException(status_code=404, detail="Workflow execution not found")
-    record_audit(principal, "workflow.stage_recorded", "workflow_execution", execution_id,
-                 metadata={"stage": request.stage, "status": request.status, "error_code": request.error_code})
+    replayed = result.pop("_idempotent_replay", False)
+    if not replayed:
+        record_audit(principal, "workflow.stage_recorded", "workflow_execution", execution_id,
+                     metadata={"stage": request.stage, "status": request.status, "error_code": request.error_code})
     detailed = get_workflow_execution(execution_id, principal["tenant_id"])
     return WorkflowExecutionResponse(**detailed)
 
