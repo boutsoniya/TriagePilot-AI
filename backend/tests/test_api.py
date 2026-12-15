@@ -886,6 +886,28 @@ def test_workflow_stage_idempotency_replays_without_duplicate_event(monkeypatch,
     assert len([e for e in replay.json()["events"] if e["stage"] == "retrieval"]) == 1
 
 
+def test_workflow_stage_idempotent_replay_does_not_duplicate_audit(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Audit stage replay", "message": "Need help.",
+        "customer_id": "audit-stage-replay",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    url = f"/workflows/{execution_id}/stages"
+    headers = {
+        "Authorization": "Bearer test-integration-token",
+        "Idempotency-Key": "audit-replay-stage-start",
+    }
+    payload = {"stage": "retrieval", "status": "started"}
+
+    first = client.post(url, headers=headers, json=payload)
+    replay = client.post(url, headers=headers, json=payload)
+
+    assert first.status_code == replay.status_code == 200
+    events = client.get("/audit/events?action_filter=workflow.stage_recorded").json()["events"]
+    assert len(events) == 1
+
+
 def test_workflow_stage_idempotency_rejects_changed_payload(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
     created = client.post("/tickets", json={
