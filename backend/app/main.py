@@ -445,9 +445,12 @@ def workflow_status(
 def update_workflow_stage(
     execution_id: UUID,
     request: WorkflowStageUpdate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     principal: dict = Depends(require_roles("integration", "admin")),
 ) -> WorkflowExecutionResponse:
     """Record a workflow stage transition; retries are separate append-only attempts."""
+    if idempotency_key is not None and (not idempotency_key.strip() or len(idempotency_key) > 200):
+        raise HTTPException(status_code=422, detail="Idempotency-Key must contain 1 to 200 characters")
     if request.status == "failed" and not request.error_code:
         raise HTTPException(status_code=422, detail="error_code is required for failed stages")
     if request.status != "failed" and request.error_code:
@@ -456,6 +459,7 @@ def update_workflow_stage(
         result = record_workflow_stage(
             execution_id, principal["tenant_id"], request.stage, request.status,
             datetime.now(timezone.utc).isoformat(), request.error_code,
+            idempotency_key.strip() if idempotency_key else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
