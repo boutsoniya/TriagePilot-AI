@@ -927,3 +927,13 @@ def test_workflow_stage_retry_uses_new_idempotency_key(monkeypatch, tmp_path):
     assert [e["status"] for e in completed.json()["events"] if e["stage"] == "retrieval"] == [
         "started", "failed", "started", "succeeded"
     ]
+
+
+def test_ticket_intake_rejects_blank_idempotency_key(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.post("/tickets", headers={"Idempotency-Key": "   "}, json={
+        "subject": "Invalid idempotency key", "message": "A request.",
+        "customer_id": "invalid-key",
+    })
+    assert response.status_code == 422
+    assert client.get("/metrics/summary").json()["tickets_total"] == 0
