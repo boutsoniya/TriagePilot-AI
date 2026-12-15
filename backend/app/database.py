@@ -572,7 +572,9 @@ def record_workflow_stage(
                     "SELECT * FROM workflow_executions WHERE execution_id=? AND tenant_id=?",
                     (str(execution_id), tenant_id),
                 ).fetchone()
-                return dict(current)
+                replayed = dict(current)
+                replayed["_idempotent_replay"] = True
+                return replayed
         prior = connection.execute(
             """SELECT attempt, started_at, status FROM workflow_stage_events
                WHERE execution_id = ? AND stage = ? ORDER BY rowid DESC LIMIT 1""",
