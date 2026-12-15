@@ -193,6 +193,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:started' }}"
             }
           ]
         }
@@ -221,6 +225,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:succeeded' }}"
             }
           ]
         }
@@ -249,6 +257,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':human_review:started' }}"
             }
           ]
         }
@@ -277,6 +289,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':human_review:succeeded' }}"
             }
           ]
         }
@@ -305,6 +321,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:started' }}"
             }
           ]
         }
@@ -333,6 +353,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:succeeded' }}"
             }
           ]
         }
