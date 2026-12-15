@@ -160,6 +160,17 @@ def initialize_database() -> None:
             "CREATE INDEX IF NOT EXISTS idx_workflow_events_execution ON workflow_stage_events(tenant_id, execution_id)"
         )
         connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS workflow_stage_idempotency (
+                tenant_id TEXT NOT NULL,
+                execution_id TEXT NOT NULL REFERENCES workflow_executions(execution_id),
+                idempotency_key TEXT NOT NULL,
+                request_hash TEXT NOT NULL,
+                PRIMARY KEY (tenant_id, execution_id, idempotency_key)
+            )
+            """
+        )
+        connection.execute(
             """CREATE TRIGGER IF NOT EXISTS workflow_stage_events_no_update
                BEFORE UPDATE ON workflow_stage_events
                BEGIN SELECT RAISE(ABORT, 'workflow stage events are immutable'); END"""
@@ -532,16 +543,36 @@ def create_workflow_execution(
 def record_workflow_stage(
     execution_id: UUID, tenant_id: str, stage: str, stage_status: str,
     occurred_at: str, error_code: str | None = None,
+    idempotency_key: str | None = None,
 ) -> dict | None:
-    """Append a stage attempt and update its execution summary atomically."""
+    """Append a stage transition once per optional tenant-scoped idempotency key."""
     initialize_database()
+    request_hash = hashlib.sha256(json.dumps(
+        {"stage": stage, "status": stage_status, "error_code": error_code},
+        sort_keys=True, separators=(",", ":"),
+    ).encode()).hexdigest()
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
         execution = connection.execute(
             "SELECT * FROM workflow_executions WHERE execution_id = ? AND tenant_id = ?",
             (str(execution_id), tenant_id),
         ).fetchone()
         if execution is None:
             return None
+        if idempotency_key:
+            previous_key = connection.execute(
+                """SELECT request_hash FROM workflow_stage_idempotency
+                   WHERE tenant_id=? AND execution_id=? AND idempotency_key=?""",
+                (tenant_id, str(execution_id), idempotency_key),
+            ).fetchone()
+            if previous_key:
+                if previous_key["request_hash"] != request_hash:
+                    raise ValueError("Idempotency-Key was already used with a different stage update")
+                current = connection.execute(
+                    "SELECT * FROM workflow_executions WHERE execution_id=? AND tenant_id=?",
+                    (str(execution_id), tenant_id),
+                ).fetchone()
+                return dict(current)
         prior = connection.execute(
             """SELECT attempt, started_at, status FROM workflow_stage_events
                WHERE execution_id = ? AND stage = ? ORDER BY rowid DESC LIMIT 1""",
@@ -586,12 +617,18 @@ def record_workflow_stage(
                  stage, occurred_at, occurred_at if failed or terminal else None,
                  error_code if failed else None, str(execution_id), tenant_id),
             )
+        if idempotency_key:
+            connection.execute(
+                """INSERT INTO workflow_stage_idempotency
+                   (tenant_id, execution_id, idempotency_key, request_hash)
+                   VALUES (?, ?, ?, ?)""",
+                (tenant_id, str(execution_id), idempotency_key, request_hash),
+            )
         row = connection.execute(
             "SELECT * FROM workflow_executions WHERE execution_id=? AND tenant_id=?",
             (str(execution_id), tenant_id),
         ).fetchone()
     return dict(row)
-
 
 def get_workflow_execution(execution_id: UUID, tenant_id: str) -> dict | None:
     initialize_database()
