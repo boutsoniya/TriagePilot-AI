@@ -284,3 +284,18 @@ Every accepted ticket receives a workflow execution ID. The API stores an intake
 - `GET /metrics/workflows` — execution counts by status and failures grouped by stage/error code.
 
 Stage events are append-only in SQLite. The event metadata intentionally excludes ticket content, prompts, drafts, and credentials. The intake stage is recorded automatically; downstream stages are recorded when the workflow orchestrator calls the stage API. This is instrumentation infrastructure, not proof that every n8n stage is already wired or running. Durations are measured by the API between a stage's start and finish events.
+
+
+## Reliable webhook intake
+
+The ticket API supports an optional `Idempotency-Key` header. For webhook integrations, use the provider's stable event ID so redeliveries return the original ticket and workflow execution rather than creating duplicates:
+
+```bash
+curl -X POST http://127.0.0.1:8000/tickets \
+  -H "Authorization: Bearer <integration-token>" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: support-provider-event-84721" \
+  -d '{"subject":"Cannot sign in","message":"Password reset link expired.","customer_id":"demo-001","channel":"web"}'
+```
+
+The same key and payload return the original acceptance. Reusing a key with a different payload returns HTTP 409. Keys are tenant-scoped. In the n8n export, the incoming `x-idempotency-key` header or `body.event_id` is forwarded; the upstream provider must keep that identifier stable across retries. The header remains optional on the API for compatibility, but integrations should treat it as required.
