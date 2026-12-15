@@ -869,3 +869,61 @@ def test_workflow_tenant_isolation_and_role_permissions(monkeypatch, tmp_path):
     denied = client.post(f"/workflows/{execution_id}/stages", headers=reviewer_headers,
                          json={"stage": "triage", "status": "started"})
     assert denied.status_code == 403
+
+
+def test_workflow_stage_idempotency_replays_without_duplicate_event(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Stage event replay", "message": "Need help.",
+        "customer_id": "stage-replay",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    headers = {"Authorization": "Bearer test-integration-token", "Idempotency-Key": "retrieval-start-v1"}
+    payload = {"stage": "retrieval", "status": "started"}
+    first = client.post(f"/workflows/{execution_id}/stages", headers=headers, json=payload)
+    replay = client.post(f"/workflows/{execution_id}/stages", headers=headers, json=payload)
+    assert first.status_code == replay.status_code == 200
+    assert len([e for e in replay.json()["events"] if e["stage"] == "retrieval"]) == 1
+
+
+def test_workflow_stage_idempotency_rejects_changed_payload(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Stage key conflict", "message": "Need help.",
+        "customer_id": "stage-conflict",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    headers = {"Authorization": "Bearer test-integration-token", "Idempotency-Key": "stage-key-1"}
+    first = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                        json={"stage": "retrieval", "status": "started"})
+    changed = client.post(f"/workflows/{execution_id}/stages", headers=headers,
+                          json={"stage": "drafting", "status": "started"})
+    assert first.status_code == 200
+    assert changed.status_code == 409
+    body = client.get(f"/workflows/{execution_id}").json()
+    assert len([e for e in body["events"] if e["stage"] == "retrieval"]) == 1
+    assert len([e for e in body["events"] if e["stage"] == "drafting"]) == 0
+
+
+def test_workflow_stage_retry_uses_new_idempotency_key(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    created = client.post("/tickets", json={
+        "subject": "Stage retry keys", "message": "Need help.",
+        "customer_id": "stage-retry",
+    }).json()
+    execution_id = created["workflow_execution_id"]
+    base = {"Authorization": "Bearer test-integration-token"}
+    start_headers = {**base, "Idempotency-Key": "retrieval-start-attempt-1"}
+    fail_headers = {**base, "Idempotency-Key": "retrieval-fail-attempt-1"}
+    retry_headers = {**base, "Idempotency-Key": "retrieval-start-attempt-2"}
+    done_headers = {**base, "Idempotency-Key": "retrieval-success-attempt-2"}
+    url = f"/workflows/{execution_id}/stages"
+    assert client.post(url, headers=start_headers, json={"stage":"retrieval","status":"started"}).status_code == 200
+    assert client.post(url, headers=fail_headers, json={"stage":"retrieval","status":"failed","error_code":"TIMEOUT"}).status_code == 200
+    assert client.post(url, headers=retry_headers, json={"stage":"retrieval","status":"started"}).status_code == 200
+    completed = client.post(url, headers=done_headers, json={"stage":"retrieval","status":"succeeded"})
+    assert completed.status_code == 200
+    assert completed.json()["retry_count"] == 1
+    assert [e["status"] for e in completed.json()["events"] if e["stage"] == "retrieval"] == [
+        "started", "failed", "started", "succeeded"
+    ]
