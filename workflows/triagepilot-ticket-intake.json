@@ -33,6 +33,10 @@
             {
               "name": "Authorization",
               "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Incoming Ticket'].json.headers?.['x-idempotency-key'] || $node['Incoming Ticket'].json.body.event_id }}"
             }
           ]
         }
