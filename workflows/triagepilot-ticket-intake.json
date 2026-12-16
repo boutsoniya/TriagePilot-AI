@@ -67,7 +67,8 @@
       "position": [
         680,
         300
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -128,7 +129,8 @@
       "position": [
         1140,
         420
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -373,6 +375,104 @@
         1370,
         500
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'triage', status: 'failed', error_code: 'TRIAGE_API_ERROR' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:failed' }}"
+            }
+          ]
+        }
+      },
+      "id": "c3d0a1a0-0001-4000-8000-000000000001",
+      "name": "Record Triage Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'failed', stage: 'triage', error_code: 'TRIAGE_API_ERROR', message: 'The workflow stopped after an upstream API error. Check the n8n execution details and retry only after resolving the cause.' }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "c3d0a1a0-0002-4000-8000-000000000002",
+      "name": "Return Triage Failure",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1140,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGEPILOT_API_URL + '/workflows/' + $node['Persist Ticket'].json.workflow_execution_id + '/stages' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ stage: 'drafting', status: 'failed', error_code: 'DRAFT_API_ERROR' }) }}",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:failed' }}"
+            }
+          ]
+        }
+      },
+      "id": "c3d0a1a0-0003-4000-8000-000000000003",
+      "name": "Record Drafting Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'failed', stage: 'drafting', error_code: 'DRAFT_API_ERROR', message: 'The workflow stopped after an upstream API error. Check the n8n execution details and retry only after resolving the cause.' }) }}",
+        "options": {
+          "responseCode": 502
+        }
+      },
+      "id": "c3d0a1a0-0004-4000-8000-000000000004",
+      "name": "Return Drafting Failure",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1820,
+        680
+      ]
     }
   ],
   "connections": {
@@ -403,6 +503,13 @@
         [
           {
             "node": "Complete Triage Trace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Triage Failure",
             "type": "main",
             "index": 0
           }
@@ -443,6 +550,13 @@
         [
           {
             "node": "Complete Drafting Trace",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Drafting Failure",
             "type": "main",
             "index": 0
           }
@@ -509,6 +623,28 @@
         [
           {
             "node": "Return Workflow Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Triage Failure": {
+      "main": [
+        [
+          {
+            "node": "Return Triage Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Drafting Failure": {
+      "main": [
+        [
+          {
+            "node": "Return Drafting Failure",
             "type": "main",
             "index": 0
           }
