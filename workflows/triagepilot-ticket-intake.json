@@ -202,7 +202,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:started' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:started' + ':' + $execution.id }}"
             }
           ]
         }
@@ -234,7 +234,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:succeeded' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:succeeded' + ':' + $execution.id }}"
             }
           ]
         }
@@ -266,7 +266,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':human_review:started' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':human_review:started' + ':' + $execution.id }}"
             }
           ]
         }
@@ -298,7 +298,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':human_review:succeeded' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':human_review:succeeded' + ':' + $execution.id }}"
             }
           ]
         }
@@ -330,7 +330,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:started' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:started' + ':' + $execution.id }}"
             }
           ]
         }
@@ -362,7 +362,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:succeeded' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:succeeded' + ':' + $execution.id }}"
             }
           ]
         }
@@ -394,7 +394,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:failed' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':triage:failed' + ':' + $execution.id }}"
             }
           ]
         }
@@ -443,7 +443,7 @@
             },
             {
               "name": "Idempotency-Key",
-              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:failed' }}"
+              "value": "={{ $node['Persist Ticket'].json.workflow_execution_id + ':drafting:failed' + ':' + $execution.id }}"
             }
           ]
         }
