@@ -1,0 +1,69 @@
+import json
+from pathlib import Path
+
+
+WORKFLOW_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "workflows"
+    / "triagepilot-ticket-intake.json"
+)
+
+
+def load_workflow():
+    return json.loads(WORKFLOW_PATH.read_text(encoding="utf-8"))
+
+
+def test_exported_workflow_is_inactive_and_has_unique_node_ids():
+    workflow = load_workflow()
+    node_ids = [node["id"] for node in workflow["nodes"]]
+
+    assert workflow["active"] is False
+    assert len(node_ids) == len(set(node_ids))
+
+
+def test_triage_and_drafting_errors_route_to_failure_telemetry():
+    workflow = load_workflow()
+    nodes = {node["name"]: node for node in workflow["nodes"]}
+    connections = workflow["connections"]
+
+    expected = [
+        (
+            "Classify and Prioritize",
+            "Record Triage Failure",
+            "Return Triage Failure",
+            "triage",
+            "TRIAGE_API_ERROR",
+        ),
+        (
+            "Create Evidence-Grounded Draft",
+            "Record Drafting Failure",
+            "Return Drafting Failure",
+            "drafting",
+            "DRAFT_API_ERROR",
+        ),
+    ]
+
+    for source, failure_node, response_node, stage, error_code in expected:
+        assert nodes[source]["onError"] == "continueErrorOutput"
+        outputs = connections[source]["main"]
+        assert len(outputs) == 2
+        assert outputs[1][0]["node"] == failure_node
+        assert connections[failure_node]["main"][0][0]["node"] == response_node
+
+        failure = nodes[failure_node]
+        assert f"stage: '{stage}'" in failure["parameters"]["body"]
+        assert "status: 'failed'" in failure["parameters"]["body"]
+        assert f"error_code: '{error_code}'" in failure["parameters"]["body"]
+        headers = failure["parameters"]["headerParameters"]["parameters"]
+        assert any(header["name"] == "Idempotency-Key" for header in headers)
+
+        response = nodes[response_node]
+        assert response["parameters"]["options"]["responseCode"] == 502
+
+
+def test_failure_telemetry_does_not_replace_success_path():
+    workflow = load_workflow()
+    connections = workflow["connections"]
+
+    assert connections["Classify and Prioritize"]["main"][0][0]["node"] == "Complete Triage Trace"
+    assert connections["Create Evidence-Grounded Draft"]["main"][0][0]["node"] == "Complete Drafting Trace"
