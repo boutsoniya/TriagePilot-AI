@@ -67,3 +67,34 @@ def test_failure_telemetry_does_not_replace_success_path():
 
     assert connections["Classify and Prioritize"]["main"][0][0]["node"] == "Complete Triage Trace"
     assert connections["Create Evidence-Grounded Draft"]["main"][0][0]["node"] == "Complete Drafting Trace"
+
+
+
+def test_stage_idempotency_keys_are_unique_per_n8n_execution():
+    workflow = load_workflow()
+    stage_nodes = [
+        node
+        for node in workflow["nodes"]
+        if node.get("parameters", {}).get("url", "").find("/stages") != -1
+    ]
+
+    assert stage_nodes
+    for node in stage_nodes:
+        headers = node["parameters"]["headerParameters"]["parameters"]
+        key = next(
+            header["value"]
+            for header in headers
+            if header["name"] == "Idempotency-Key"
+        )
+        assert "$execution.id" in key, node["name"]
+
+    intake = next(
+        node for node in workflow["nodes"] if node["name"] == "Persist Ticket"
+    )
+    intake_headers = intake["parameters"]["headerParameters"]["parameters"]
+    intake_key = next(
+        header["value"]
+        for header in intake_headers
+        if header["name"] == "Idempotency-Key"
+    )
+    assert "$execution.id" not in intake_key
