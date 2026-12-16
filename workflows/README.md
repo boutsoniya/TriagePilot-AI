@@ -87,3 +87,13 @@ Example webhook body:
 ```
 
 Alternatively, provide `x-idempotency-key: support-provider-event-84721` as an HTTP header. Configure the upstream support platform to reuse its event ID on delivery retries. Requests without either value cannot be guaranteed idempotent and should be rejected by the upstream integration contract. The API itself keeps the key optional for backward compatibility with existing direct clients.
+
+
+## API failure handling
+
+The export now routes errors from the two business API calls to explicit failure paths:
+
+- If `POST /triage` fails, n8n attempts to record the `triage` stage as `failed` with error code `TRIAGE_API_ERROR`, then returns HTTP 502.
+- If `POST /draft` fails, n8n attempts to record the `drafting` stage as `failed` with error code `DRAFT_API_ERROR`, then returns HTTP 502.
+
+The failure telemetry uses its own deterministic idempotency key. The webhook response does not present the ticket as successful. The error code is intentionally stable and non-sensitive; inspect the corresponding n8n execution for the underlying node error. Ticket-persistence and telemetry-node failures still stop execution and must be monitored in n8n execution history. This export has not yet been imported or exercised in a live n8n instance, so validate node behavior against your n8n version before activation.
