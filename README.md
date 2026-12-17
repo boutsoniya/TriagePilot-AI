@@ -52,7 +52,7 @@ TriagePilot is decision support, not an autonomous authority for refunds, accoun
 - **Streamlit (implemented)** — lightweight local operator review desk.
 - **Evaluation (baseline added)** — synthetic retrieval golden cases and a reproducible evaluation script.
 
-See [PRD](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), and [evaluation plan](docs/EVALUATION_PLAN.md).
+See [PRD](docs/PRD.md), [architecture](docs/ARCHITECTURE.md), [evaluation plan](docs/EVALUATION_PLAN.md), and the [Render deployment guide](docs/DEPLOY_RENDER.md).
 
 ## Repository map
 
@@ -204,7 +204,7 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.
 - [x] Add immutable audit events for key operational actions and a tenant-scoped audit history API.
 - [x] Add prompt-free model provider, latency, and fallback telemetry to the audit trail.
-- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
+- [x] Add a Render Blueprint for the FastAPI API and Streamlit dashboard, with SQLite on a single-instance persistent disk (deployment not yet applied).\n- [ ] Migrate from SQLite to managed PostgreSQL before horizontal scaling or production customer workloads.\n- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
 
 ## Configuration and data safety
 
