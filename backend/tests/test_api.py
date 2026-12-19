@@ -32,6 +32,26 @@ def test_health_check():
     assert response.json()["status"] == "ok"
 
 
+def test_readiness_check_initializes_and_queries_database(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "service": "triagepilot-api",
+        "database": "ok",
+    }
+
+
+def test_readiness_check_returns_503_when_database_path_is_unavailable(monkeypatch, tmp_path):
+    blocked_parent = tmp_path / "not-a-directory"
+    blocked_parent.write_text("not a directory")
+    monkeypatch.setenv("DATABASE_PATH", str(blocked_parent / "triagepilot.db"))
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database is not ready"
+
+
 def test_ticket_is_persisted_and_can_be_retrieved(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
     payload = {

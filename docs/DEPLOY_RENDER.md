@@ -68,9 +68,9 @@ Use the actual URL shown in your Render dashboard. The dashboard then accepts an
 2. Connect `boutsoniya/TriagePilot-AI` and select the branch containing `render.yaml`.
 3. Review the preview carefully. Confirm the API plan, persistent disk, dashboard plan, region, and all environment-variable prompts before applying.
 4. Provide `TRIAGEPILOT_API_TOKENS` when prompted. Do not paste secrets into GitHub or commit them.
-5. Apply the Blueprint and wait for the API service to become healthy at `/health`.
+5. Apply the Blueprint and wait for the API service to become healthy at `/ready`. This readiness endpoint initializes the configured schema and verifies a database query; `/health` remains a lightweight process liveness check.
 6. Copy the API's actual HTTPS URL into the dashboard service's `TRIAGEPILOT_API_URL` setting and redeploy the dashboard.
-7. Open the dashboard URL, sign in with the reviewer or admin token, and verify the API health check and review queue.
+7. Open the dashboard URL, sign in with the reviewer or admin token, and verify the API readiness check at `/ready` and the review queue.
 8. Keep the API at one instance while SQLite is in use. Back up the database before schema changes or any storage migration.
 
 ## Current limitations

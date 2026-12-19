@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -12,6 +13,7 @@ from .database import (
     create_outbox_item, list_outbox_items, simulate_outbox_delivery,
     append_audit_event, list_audit_events,
     create_workflow_execution, create_ticket_with_idempotency, record_workflow_stage, get_workflow_execution, get_workflow_metrics,
+    initialize_database, get_connection,
 )
 from .drafting import create_draft
 from .knowledge import ingest_document, search_knowledge
@@ -71,6 +73,18 @@ def record_audit(
 @app.get("/health", tags=["system"])
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "triagepilot-api"}
+
+
+@app.get("/ready", tags=["system"])
+def readiness() -> dict[str, str]:
+    """Verify that the API can initialize and query its configured database."""
+    try:
+        initialize_database()
+        with get_connection() as connection:
+            connection.execute("SELECT 1").fetchone()
+    except (OSError, sqlite3.Error) as exc:
+        raise HTTPException(status_code=503, detail="Database is not ready") from exc
+    return {"status": "ready", "service": "triagepilot-api", "database": "ok"}
 
 
 @app.get("/auth/me", tags=["auth"])
