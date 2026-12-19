@@ -12,7 +12,7 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 
 ## Current functionality
 
-- FastAPI health endpoint.
+- FastAPI liveness (`/health`) and database readiness (`/ready`) endpoints.
 - Tenant-bound bearer-token identities for admin, reviewer, viewer, and integration roles.
 - Validated ticket intake with Pydantic.
 - SQLite persistence for accepted tickets with tenant ownership and a legacy-data migration.
@@ -28,7 +28,7 @@ Support agents repeatedly classify tickets, search internal documentation, inter
 - Role-based authorization for operator endpoints; reviewer audit identity is derived from the verified token.
 - Tenant-scoped audit history API (`GET /audit/events`) with bounded pagination and action filtering.
 - n8n ticket-intake workflow export (requires import and configuration).
-- GitHub Actions backend test and CI workflows (latest review API test run passed).
+- GitHub Actions CI: Python compilation, backend regression tests, and synthetic draft evaluation.
 
 ## MVP workflow
 
@@ -204,7 +204,9 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.
 - [x] Add immutable audit events for key operational actions and a tenant-scoped audit history API.
 - [x] Add prompt-free model provider, latency, and fallback telemetry to the audit trail.
-- [x] Add a Render Blueprint for the FastAPI API and Streamlit dashboard, with SQLite on a single-instance persistent disk (deployment not yet applied).\n- [ ] Migrate from SQLite to managed PostgreSQL before horizontal scaling or production customer workloads.\n- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
+- [x] Add a Render Blueprint for the FastAPI API and Streamlit dashboard, with SQLite on a single-instance persistent disk (deployment not yet applied).
+- [ ] Migrate from SQLite to managed PostgreSQL before horizontal scaling or production customer workloads.
+- [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
 
 ## Configuration and data safety
 
