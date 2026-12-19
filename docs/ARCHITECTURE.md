@@ -66,7 +66,7 @@ Initial planned entities:
 - `evaluation_cases`
 - `evaluation_results`
 
-Supabase/PostgreSQL with pgvector is the intended persistence layer; local development may begin with in-memory or SQLite fixtures before credentials are configured.
+The current implementation uses SQLite through direct `sqlite3` calls. PostgreSQL is a planned migration target; neither PostgreSQL nor pgvector is currently configured.
 
 ## 3. API contract (initial)
 

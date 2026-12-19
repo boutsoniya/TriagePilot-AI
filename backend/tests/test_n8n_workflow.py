@@ -107,3 +107,32 @@ def test_internal_triage_node_uses_integration_bearer_token():
     headers = node["parameters"]["headerParameters"]["parameters"]
     authorization = next(header for header in headers if header["name"] == "Authorization")
     assert "$env.TRIAGEPILOT_API_TOKEN" in authorization["value"]
+
+
+def test_every_internal_http_request_uses_the_configured_integration_token():
+    workflow = load_workflow()
+    http_nodes = [
+        node for node in workflow["nodes"]
+        if node.get("type") == "n8n-nodes-base.httpRequest"
+    ]
+
+    assert http_nodes
+    for node in http_nodes:
+        parameters = node["parameters"]
+        headers = parameters.get("headerParameters", {}).get("parameters", [])
+        authorization = [
+            header for header in headers
+            if header.get("name", "").lower() == "authorization"
+        ]
+        assert len(authorization) == 1, node["name"]
+        assert "$env.TRIAGEPILOT_API_TOKEN" in authorization[0]["value"], node["name"]
+        assert "$env.TRIAGEPILOT_API_URL" in parameters["url"], node["name"]
+
+
+def test_workflow_export_contains_no_literal_bearer_or_provider_secrets():
+    workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    assert "Bearer " not in workflow_text
+    assert "AIza" not in workflow_text
+    assert "sk_live_" not in workflow_text
+    assert "TRIAGEPILOT_API_TOKEN" in workflow_text
