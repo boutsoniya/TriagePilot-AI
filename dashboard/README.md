@@ -15,9 +15,9 @@ Configure `TRIAGEPILOT_API_TOKENS` in the backend environment as a JSON object m
 
 ```json
 {
-  "replace-with-admin-token": {"subject": "admin-1", "role": "admin"},
-  "replace-with-reviewer-token": {"subject": "agent-1", "role": "reviewer"},
-  "replace-with-viewer-token": {"subject": "auditor-1", "role": "viewer"}
+  "replace-with-admin-token": {"subject": "admin-1", "role": "admin", "tenant_id": "demo"},
+  "replace-with-reviewer-token": {"subject": "agent-1", "role": "reviewer", "tenant_id": "demo"},
+  "replace-with-viewer-token": {"subject": "auditor-1", "role": "viewer", "tenant_id": "demo"}
 }
 ```
 
@@ -40,7 +40,7 @@ Enter the appropriate token in the dashboard sidebar. The API verifies the opera
 - `reviewer`: create drafts for review, make review decisions, record resolution, and record simulated delivery.
 - `viewer`: read review queues, metrics, and outbox only.
 
-Ticket intake, ticket lookup, health, triage, policy checks, standalone drafting, and knowledge search remain available without operator authentication for integration/demo use. Put the API behind HTTPS and appropriate network controls before any non-local deployment.
+Ticket intake, ticket lookup, health, readiness, triage, policy checks, standalone drafting, and knowledge search remain available without operator authentication for integration/demo use. The dashboard connection check calls /ready, which verifies database access as well as API availability. Put the API behind HTTPS and appropriate network controls before any non-local deployment.
 
 ## Delivery
 

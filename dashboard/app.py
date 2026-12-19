@@ -40,10 +40,10 @@ with st.sidebar:
     st.subheader("Connection")
     st.code(API_URL)
     st.text_input("Operator API token", type="password", key="api_token")
-    if st.button("Check API health", use_container_width=True):
+    if st.button("Check API readiness", use_container_width=True):
         try:
-            health = api_get("/health")
-            st.success(f"API: {health['status']}")
+            readiness = api_get("/ready")
+            st.success(f"API: {readiness['status']} · database: {readiness['database']}")
         except requests.RequestException as exc:
             st.error(f"API unavailable: {exc}")
 

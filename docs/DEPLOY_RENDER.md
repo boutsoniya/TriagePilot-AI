@@ -73,6 +73,27 @@ Use the actual URL shown in your Render dashboard. The dashboard then accepts an
 7. Open the dashboard URL, sign in with the reviewer or admin token, and verify the API readiness check at `/ready` and the review queue.
 8. Keep the API at one instance while SQLite is in use. Back up the database before schema changes or any storage migration.
 
+## SQLite backup and recovery
+
+The backend includes a consistent SQLite backup command. It uses SQLite's online backup API, so it can create a transactionally consistent copy while the API is running, then runs PRAGMA integrity_check before publishing the destination file.
+
+From the repository root, run:
+
+```bash
+python -m backend.scripts.backup_database --destination backups/triagepilot-$(date +%Y%m%d-%H%M%S).sqlite3
+```
+
+On Windows PowerShell:
+
+```powershell
+$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+python -m backend.scripts.backup_database --destination "backups/triagepilot-$stamp.sqlite3"
+```
+
+If DATABASE_PATH is set, the command uses it as the source automatically. You can override it with --source. The destination must differ from the source. Keep backups outside the live database directory, restrict access because the database contains customer-support records, and copy verified backups to separately controlled off-host storage. A backup stored only on the same Render disk is not disaster recovery.
+
+For recovery, stop writes to the API, preserve a copy of the current database for investigation, verify the backup with PRAGMA integrity_check, then restore the verified file to the configured DATABASE_PATH while the service is stopped. Start the API and check /ready before reopening traffic. Test this procedure with a non-production copy before relying on it. The repository does not yet configure scheduled backups, remote backup storage, encryption/key management, or automated restore drills; those remain deployment-owner responsibilities.
+
 ## Current limitations
 
 - The API and dashboard are configured but are not deployed by this repository change.
