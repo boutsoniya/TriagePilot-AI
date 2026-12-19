@@ -204,7 +204,7 @@ The response includes a `ticket_id`. Use it with `GET /tickets/{ticket_id}` to r
 - [x] Add bearer-token authentication, operator roles, and tenant-scoped MVP data access.
 - [x] Add immutable audit events for key operational actions and a tenant-scoped audit history API.
 - [x] Add prompt-free model provider, latency, and fallback telemetry to the audit trail.
-- [x] Add a Render Blueprint for the FastAPI API and Streamlit dashboard, with SQLite on a single-instance persistent disk (deployment not yet applied).
+- [x] Add a zero-spend Render Blueprint for the FastAPI API and Streamlit dashboard; the free demo uses ephemeral SQLite and is not for real customer data (deployment not yet applied).
 - [ ] Migrate from SQLite to managed PostgreSQL before horizontal scaling or production customer workloads.
 - [ ] Add production-grade identity provider integration, rate limiting, monitoring, and deployment hardening.
 
