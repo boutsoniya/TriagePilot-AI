@@ -979,3 +979,21 @@ def test_ticket_intake_rejects_blank_idempotency_key(monkeypatch, tmp_path):
     })
     assert response.status_code == 422
     assert client.get("/metrics/summary").json()["tickets_total"] == 0
+
+
+def test_triage_and_policy_routes_require_integration_or_admin_auth():
+    payload = {"subject": "Password reset", "message": "Cannot sign in."}
+    unauthenticated = {"Authorization": ""}
+    assert client.post("/triage", headers=unauthenticated, json=payload).status_code == 401
+    assert client.post("/policy/check", headers=unauthenticated, json=payload).status_code == 401
+
+    integration = {"Authorization": "Bearer test-integration-token"}
+    assert client.post("/triage", headers=integration, json=payload).status_code == 200
+    assert client.post("/policy/check", headers=integration, json=payload).status_code == 200
+
+
+def test_viewer_cannot_call_internal_triage_or_policy_routes():
+    headers = {"Authorization": "Bearer test-viewer-token"}
+    payload = {"subject": "Password reset", "message": "Cannot sign in."}
+    assert client.post("/triage", headers=headers, json=payload).status_code == 403
+    assert client.post("/policy/check", headers=headers, json=payload).status_code == 403

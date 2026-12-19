@@ -98,3 +98,12 @@ def test_stage_idempotency_keys_are_unique_per_n8n_execution():
         if header["name"] == "Idempotency-Key"
     )
     assert "$execution.id" not in intake_key
+
+
+def test_internal_triage_node_uses_integration_bearer_token():
+    workflow = load_workflow()
+    node = next(node for node in workflow["nodes"] if node["name"] == "Classify and Prioritize")
+    assert node["parameters"]["sendHeaders"] is True
+    headers = node["parameters"]["headerParameters"]["parameters"]
+    authorization = next(header for header in headers if header["name"] == "Authorization")
+    assert "$env.TRIAGEPILOT_API_TOKEN" in authorization["value"]

@@ -58,7 +58,16 @@
         "contentType": "raw",
         "rawContentType": "application/json",
         "body": "={{ JSON.stringify({ subject: $node['Incoming Ticket'].json.body.subject, message: $node['Incoming Ticket'].json.body.message }) }}",
-        "options": {}
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.TRIAGEPILOT_API_TOKEN }}"
+            }
+          ]
+        }
       },
       "id": "a1d0a1a0-0003-4000-8000-000000000003",
       "name": "Classify and Prioritize",

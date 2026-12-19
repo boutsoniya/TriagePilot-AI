@@ -189,13 +189,17 @@ def retrieve_knowledge(request: KnowledgeSearchRequest, principal: dict = Depend
 
 
 @app.post("/triage", response_model=TriageResponse, tags=["triage"])
-def triage_ticket(request: TriageRequest) -> TriageResponse:
+def triage_ticket(
+    request: TriageRequest, principal: dict = Depends(require_roles("admin", "integration"))
+) -> TriageResponse:
     """Return explainable baseline classification and priority signals."""
     return TriageResponse(**classify_ticket(request.subject, request.message))
 
 
 @app.post("/policy/check", response_model=PolicyCheckResponse, tags=["policy"])
-def policy_check(request: PolicyCheckRequest) -> PolicyCheckResponse:
+def policy_check(
+    request: PolicyCheckRequest, principal: dict = Depends(require_roles("admin", "integration"))
+) -> PolicyCheckResponse:
     """Apply deterministic safety rules before any workflow action."""
     return PolicyCheckResponse(**check_policy(
         request.subject, request.message, request.proposed_action
