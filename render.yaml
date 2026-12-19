@@ -1,25 +1,22 @@
-# Render Blueprint for the TriagePilot API and operator dashboard.
-# The API uses a single persistent-disk instance because SQLite is the MVP datastore.
-# Review the plan and estimated cost in Render before syncing this Blueprint.
+# Zero-spend Render Blueprint for the TriagePilot API and operator dashboard.
+# Both services use free compute. SQLite is ephemeral on the free API service:
+# data can be lost on restart, redeploy, or instance replacement. Use synthetic
+# demo data only; do not use this deployment for real customer records.
 
 services:
   - type: web
     name: triagepilot-api
     runtime: python
-    plan: starter
+    plan: free
     region: singapore
     buildCommand: pip install -r backend/requirements.txt
     startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /ready
     autoDeployTrigger: checksPass
     numInstances: 1
-    disk:
-      name: triagepilot-sqlite
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: DATABASE_PATH
-        value: /var/data/triagepilot.db
+        value: /tmp/triagepilot-demo.db
       - key: TRIAGEPILOT_API_TOKENS
         sync: false
       - key: PYTHON_VERSION
