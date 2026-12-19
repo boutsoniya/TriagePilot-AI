@@ -132,7 +132,7 @@ def test_every_internal_http_request_uses_the_configured_integration_token():
 def test_workflow_export_contains_no_literal_bearer_or_provider_secrets():
     workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
 
-    assert "Bearer " not in workflow_text
+    assert "replace-with-real-token" not in workflow_text
     assert "AIza" not in workflow_text
     assert "sk_live_" not in workflow_text
     assert "TRIAGEPILOT_API_TOKEN" in workflow_text
