@@ -1057,7 +1057,7 @@ def test_review_resolution_outbox_and_metrics_are_isolated_between_tenants(monke
 
     assert client.post(
         f"/reviews/{alpha_review['review_id']}/decision", headers=beta,
-        json={"decision": "reject"},
+        json={"decision": "reject", "reviewer": "ignored-client-value"},
     ).status_code == 404
     assert client.post(
         f"/tickets/{alpha_ticket['ticket_id']}/resolution", headers=beta,
