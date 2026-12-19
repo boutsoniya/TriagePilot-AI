@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from .auth import require_roles
+from .rate_limit import WriteRateLimitMiddleware
 
 from .database import (
     create_review_item, decide_review_item, find_review_item, find_ticket,
@@ -53,6 +54,7 @@ app = FastAPI(
     description="Ticket intake and evidence retrieval API for TriagePilot AI.",
     version="0.3.0",
 )
+app.add_middleware(WriteRateLimitMiddleware, max_requests=300, window_seconds=60)
 
 
 

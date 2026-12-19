@@ -11,15 +11,15 @@ from backend.app.main import app
 @pytest.fixture(autouse=True)
 def configure_test_tokens(monkeypatch):
     monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
-        "test-admin-token": {"subject": "test-admin", "role": "admin", "tenant_id": "tenant-alpha"},
-        "test-reviewer-token": {"subject": "verified-reviewer", "role": "reviewer", "tenant_id": "tenant-alpha"},
-        "test-viewer-token": {"subject": "read-only-viewer", "role": "viewer", "tenant_id": "tenant-alpha"},
-        "test-beta-token": {"subject": "beta-admin", "role": "admin", "tenant_id": "tenant-beta"},
-        "test-integration-token": {"subject": "integration-a", "role": "integration", "tenant_id": "tenant-alpha"},
+        "test-admin-token-00000000000000000000000000000000": {"subject": "test-admin", "role": "admin", "tenant_id": "tenant-alpha"},
+        "test-reviewer-token-00000000000000000000000000000000": {"subject": "verified-reviewer", "role": "reviewer", "tenant_id": "tenant-alpha"},
+        "test-viewer-token-00000000000000000000000000000000": {"subject": "read-only-viewer", "role": "viewer", "tenant_id": "tenant-alpha"},
+        "test-beta-token-00000000000000000000000000000000": {"subject": "beta-admin", "role": "admin", "tenant_id": "tenant-beta"},
+        "test-integration-token-00000000000000000000000000000000": {"subject": "integration-a", "role": "integration", "tenant_id": "tenant-alpha"},
     }))
 
 
-client = TestClient(app, headers={"Authorization": "Bearer test-admin-token"})
+client = TestClient(app, headers={"Authorization": "Bearer test-admin-token-00000000000000000000000000000000"})
 
 
 def isolate_database(monkeypatch, tmp_path):
@@ -587,7 +587,7 @@ def test_protected_routes_reject_missing_or_invalid_bearer_token():
 
 def test_viewer_can_read_but_cannot_create_review_drafts(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
-    headers = {"Authorization": "Bearer test-viewer-token"}
+    headers = {"Authorization": "Bearer test-viewer-token-00000000000000000000000000000000"}
     assert client.get("/reviews", headers=headers).status_code == 200
     ticket = client.post("/tickets", json={
         "subject": "Invoice help", "message": "Where is my invoice?",
@@ -610,7 +610,7 @@ def test_reviewer_identity_comes_from_verified_token_not_request_body(monkeypatc
     review = client.post(f"/tickets/{ticket['ticket_id']}/draft").json()
     response = client.post(
         f"/reviews/{review['review_id']}/decision",
-        headers={"Authorization": "Bearer test-reviewer-token"},
+        headers={"Authorization": "Bearer test-reviewer-token-00000000000000000000000000000000"},
         json={"decision": "approve", "reviewer": "spoofed-admin"},
     )
     assert response.status_code == 200
@@ -630,7 +630,7 @@ def test_ticket_records_are_isolated_between_tenants(monkeypatch, tmp_path):
 
     beta = client.get(
         f"/tickets/{ticket_id}",
-        headers={"Authorization": "Bearer test-beta-token"},
+        headers={"Authorization": "Bearer test-beta-token-00000000000000000000000000000000"},
     )
     assert beta.status_code == 404
 
@@ -650,7 +650,7 @@ def test_knowledge_search_is_isolated_between_tenants(monkeypatch, tmp_path):
     alpha_results = client.post("/knowledge/search", json={"query": "download invoices"})
     beta_results = client.post(
         "/knowledge/search",
-        headers={"Authorization": "Bearer test-beta-token"},
+        headers={"Authorization": "Bearer test-beta-token-00000000000000000000000000000000"},
         json={"query": "download invoices"},
     )
     assert alpha_results.status_code == 200
@@ -661,7 +661,7 @@ def test_knowledge_search_is_isolated_between_tenants(monkeypatch, tmp_path):
 
 def test_integration_role_can_create_tickets_but_cannot_read_operator_queue(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
-    headers = {"Authorization": "Bearer test-integration-token"}
+    headers = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000"}
     created = client.post("/tickets", headers=headers, json={
         "subject": "API intake",
         "message": "Need help with an invoice.",
@@ -713,7 +713,7 @@ def test_audit_log_is_tenant_scoped_and_filterable(monkeypatch, tmp_path):
     })
     assert created.status_code == 202
 
-    beta_headers = {"Authorization": "Bearer test-beta-token"}
+    beta_headers = {"Authorization": "Bearer test-beta-token-00000000000000000000000000000000"}
     beta_events = client.get("/audit/events", headers=beta_headers)
     assert beta_events.status_code == 200
     assert beta_events.json()["events"] == []
@@ -730,7 +730,7 @@ def test_audit_log_rejects_reviewer_role(monkeypatch, tmp_path):
     isolate_database(monkeypatch, tmp_path)
     response = client.get(
         "/audit/events",
-        headers={"Authorization": "Bearer test-reviewer-token"},
+        headers={"Authorization": "Bearer test-reviewer-token-00000000000000000000000000000000"},
     )
     assert response.status_code == 403
 
@@ -804,7 +804,7 @@ def test_ticket_idempotency_keys_are_scoped_to_tenant(monkeypatch, tmp_path):
     payload = {"subject": "Tenant key", "message": "A request.", "customer_id": "tenant-customer"}
     alpha = client.post("/tickets", headers={"Idempotency-Key": "same-event"}, json=payload)
     beta = client.post("/tickets", headers={
-        "Authorization": "Bearer test-beta-token", "Idempotency-Key": "same-event",
+        "Authorization": "Bearer test-beta-token-00000000000000000000000000000000", "Idempotency-Key": "same-event",
     }, json=payload)
     assert alpha.status_code == beta.status_code == 202
     assert alpha.json()["ticket_id"] != beta.json()["ticket_id"]
@@ -817,7 +817,7 @@ def test_successful_workflow_stage_cannot_be_started_again(monkeypatch, tmp_path
         "customer_id": "workflow-success",
     }).json()
     execution_id = created["workflow_execution_id"]
-    headers = {"Authorization": "Bearer test-integration-token"}
+    headers = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000"}
     assert client.post(f"/workflows/{execution_id}/stages", headers=headers,
                        json={"stage": "retrieval", "status": "started"}).status_code == 200
     assert client.post(f"/workflows/{execution_id}/stages", headers=headers,
@@ -851,7 +851,7 @@ def test_workflow_stage_attempts_record_duration_failure_and_retry(monkeypatch, 
         "customer_id": "workflow-retry",
     }).json()
     execution_id = created["workflow_execution_id"]
-    headers = {"Authorization": "Bearer test-integration-token"}
+    headers = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000"}
 
     started = client.post(f"/workflows/{execution_id}/stages", headers=headers,
                           json={"stage": "retrieval", "status": "started"})
@@ -883,9 +883,9 @@ def test_workflow_tenant_isolation_and_role_permissions(monkeypatch, tmp_path):
         "customer_id": "tenant-workflow",
     }).json()
     execution_id = created["workflow_execution_id"]
-    beta_headers = {"Authorization": "Bearer test-beta-token"}
+    beta_headers = {"Authorization": "Bearer test-beta-token-00000000000000000000000000000000"}
     assert client.get(f"/workflows/{execution_id}", headers=beta_headers).status_code == 404
-    reviewer_headers = {"Authorization": "Bearer test-reviewer-token"}
+    reviewer_headers = {"Authorization": "Bearer test-reviewer-token-00000000000000000000000000000000"}
     denied = client.post(f"/workflows/{execution_id}/stages", headers=reviewer_headers,
                          json={"stage": "triage", "status": "started"})
     assert denied.status_code == 403
@@ -898,7 +898,7 @@ def test_workflow_stage_idempotency_replays_without_duplicate_event(monkeypatch,
         "customer_id": "stage-replay",
     }).json()
     execution_id = created["workflow_execution_id"]
-    headers = {"Authorization": "Bearer test-integration-token", "Idempotency-Key": "retrieval-start-v1"}
+    headers = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000", "Idempotency-Key": "retrieval-start-v1"}
     payload = {"stage": "retrieval", "status": "started"}
     first = client.post(f"/workflows/{execution_id}/stages", headers=headers, json=payload)
     replay = client.post(f"/workflows/{execution_id}/stages", headers=headers, json=payload)
@@ -915,7 +915,7 @@ def test_workflow_stage_idempotent_replay_does_not_duplicate_audit(monkeypatch, 
     execution_id = created["workflow_execution_id"]
     url = f"/workflows/{execution_id}/stages"
     headers = {
-        "Authorization": "Bearer test-integration-token",
+        "Authorization": "Bearer test-integration-token-00000000000000000000000000000000",
         "Idempotency-Key": "audit-replay-stage-start",
     }
     payload = {"stage": "retrieval", "status": "started"}
@@ -935,7 +935,7 @@ def test_workflow_stage_idempotency_rejects_changed_payload(monkeypatch, tmp_pat
         "customer_id": "stage-conflict",
     }).json()
     execution_id = created["workflow_execution_id"]
-    headers = {"Authorization": "Bearer test-integration-token", "Idempotency-Key": "stage-key-1"}
+    headers = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000", "Idempotency-Key": "stage-key-1"}
     first = client.post(f"/workflows/{execution_id}/stages", headers=headers,
                         json={"stage": "retrieval", "status": "started"})
     changed = client.post(f"/workflows/{execution_id}/stages", headers=headers,
@@ -954,7 +954,7 @@ def test_workflow_stage_retry_uses_new_idempotency_key(monkeypatch, tmp_path):
         "customer_id": "stage-retry",
     }).json()
     execution_id = created["workflow_execution_id"]
-    base = {"Authorization": "Bearer test-integration-token"}
+    base = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000"}
     start_headers = {**base, "Idempotency-Key": "retrieval-start-attempt-1"}
     fail_headers = {**base, "Idempotency-Key": "retrieval-fail-attempt-1"}
     retry_headers = {**base, "Idempotency-Key": "retrieval-start-attempt-2"}
@@ -987,13 +987,36 @@ def test_triage_and_policy_routes_require_integration_or_admin_auth():
     assert client.post("/triage", headers=unauthenticated, json=payload).status_code == 401
     assert client.post("/policy/check", headers=unauthenticated, json=payload).status_code == 401
 
-    integration = {"Authorization": "Bearer test-integration-token"}
+    integration = {"Authorization": "Bearer test-integration-token-00000000000000000000000000000000"}
     assert client.post("/triage", headers=integration, json=payload).status_code == 200
     assert client.post("/policy/check", headers=integration, json=payload).status_code == 200
 
 
 def test_viewer_cannot_call_internal_triage_or_policy_routes():
-    headers = {"Authorization": "Bearer test-viewer-token"}
+    headers = {"Authorization": "Bearer test-viewer-token-00000000000000000000000000000000"}
     payload = {"subject": "Password reset", "message": "Cannot sign in."}
     assert client.post("/triage", headers=headers, json=payload).status_code == 403
     assert client.post("/policy/check", headers=headers, json=payload).status_code == 403
+
+
+
+def test_auth_rejects_short_configured_tokens(monkeypatch):
+    monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
+        "short-token": {"subject": "admin", "role": "admin", "tenant_id": "demo"}
+    }))
+    response = client.get("/reviews")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Operator authentication configuration is invalid"
+
+
+def test_auth_rejects_invalid_identity_in_any_configured_entry(monkeypatch):
+    monkeypatch.setenv("TRIAGEPILOT_API_TOKENS", json.dumps({
+        "a-valid-looking-token-with-more-than-32-characters": {
+            "subject": "admin", "role": "admin", "tenant_id": "demo"
+        },
+        "another-valid-looking-token-with-more-than-32-chars": {
+            "subject": "viewer", "role": "superuser", "tenant_id": "demo"
+        },
+    }))
+    response = client.get("/reviews")
+    assert response.status_code == 503

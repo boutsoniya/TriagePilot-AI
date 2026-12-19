@@ -73,6 +73,12 @@ Use the actual URL shown in your Render dashboard. The dashboard then accepts an
 7. Open the dashboard URL, sign in with the reviewer or admin token, and verify the API readiness check at `/ready` and the review queue.
 8. Keep the API at one instance while SQLite is in use. Back up the database before schema changes or any storage migration.
 
+## API write-rate limiting
+
+The API applies a process-local limit of 300 write requests per 60 seconds, keyed by a SHA-256 fingerprint of the bearer token. Requests without a bearer token are grouped by the ASGI client address. A rejected write returns HTTP 429 with a `Retry-After` header. Read requests and the `/health` and `/ready` probes are not counted.
+
+This is a best-effort guard for the single-instance MVP, not a distributed or edge rate limiter. Counters reset on process restart and are not shared across workers or instances. When deploying behind a proxy, verify that the ASGI client address is derived only from trusted proxy configuration; the application does not trust arbitrary `X-Forwarded-For` headers. Add a managed gateway or shared rate-limit store before multi-instance or higher-risk production use.
+
 ## SQLite backup and recovery
 
 The backend includes a consistent SQLite backup command. It uses SQLite's online backup API, so it can create a transactionally consistent copy while the API is running, then runs PRAGMA integrity_check before publishing the destination file.
