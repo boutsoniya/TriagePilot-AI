@@ -1037,7 +1037,7 @@ def test_review_resolution_outbox_and_metrics_are_isolated_between_tenants(monke
     }).json()
     alpha_review = client.post(f"/tickets/{alpha_ticket['ticket_id']}/draft").json()
     approved = client.post(f"/reviews/{alpha_review['review_id']}/decision", json={
-        "decision": "approve",
+        "decision": "approve", "reviewer": "ignored-client-value",
     })
     assert approved.status_code == 200
     alpha_outbox = client.get("/outbox").json()["items"]
