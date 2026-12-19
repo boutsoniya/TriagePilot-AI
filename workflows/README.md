@@ -34,7 +34,6 @@ The workflow is exported inactive and contains no credentials or secrets. The hu
 - Triage and drafting use deterministic rules and lexical retrieval.
 - Draft text is an extractive template grounded in retrieved passages.
 - Human review is signalled but not yet captured as an approve/edit/reject decision.
-- Add authentication between n8n and the API before using this beyond a local demo.
 
 
 ## Tenant integration authentication

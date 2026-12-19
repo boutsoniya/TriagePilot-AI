@@ -1020,3 +1020,53 @@ def test_auth_rejects_invalid_identity_in_any_configured_entry(monkeypatch):
     }))
     response = client.get("/reviews")
     assert response.status_code == 503
+
+
+
+def test_review_resolution_outbox_and_metrics_are_isolated_between_tenants(monkeypatch, tmp_path):
+    isolate_database(monkeypatch, tmp_path)
+    beta = {"Authorization": "Bearer test-beta-token-00000000000000000000000000000000"}
+
+    client.post("/knowledge/documents", json={
+        "title": "Invoice help", "source": "help-center/invoices",
+        "content": "Open Billing and choose Download invoice.",
+    })
+    alpha_ticket = client.post("/tickets", json={
+        "subject": "Invoice download", "message": "How do I download my invoice?",
+        "customer_id": "alpha-customer",
+    }).json()
+    alpha_review = client.post(f"/tickets/{alpha_ticket['ticket_id']}/draft").json()
+    approved = client.post(f"/reviews/{alpha_review['review_id']}/decision", json={
+        "decision": "approve",
+    })
+    assert approved.status_code == 200
+    alpha_outbox = client.get("/outbox").json()["items"]
+    assert len(alpha_outbox) == 1
+
+    beta_ticket = client.post("/tickets", headers=beta, json={
+        "subject": "Beta ticket", "message": "A separate tenant request.",
+        "customer_id": "beta-customer",
+    })
+    assert beta_ticket.status_code == 202
+    assert client.get("/reviews", headers=beta).json()["items"] == []
+    assert client.get("/outbox", headers=beta).json()["items"] == []
+    beta_metrics = client.get("/metrics/summary", headers=beta).json()
+    assert beta_metrics["tickets_total"] == 1
+    assert beta_metrics["reviews_total"] == 0
+    assert beta_metrics["queued_outbound"] == 0
+
+    assert client.post(
+        f"/reviews/{alpha_review['review_id']}/decision", headers=beta,
+        json={"decision": "reject"},
+    ).status_code == 404
+    assert client.post(
+        f"/tickets/{alpha_ticket['ticket_id']}/resolution", headers=beta,
+        json={"resolved": True, "resolved_by": "beta-agent", "note": "Not owned here."},
+    ).status_code == 404
+    assert client.post(
+        f"/outbox/{alpha_outbox[0]['outbox_id']}/simulate-delivery", headers=beta,
+        json={"delivered_by": "beta-agent", "note": "Not owned here."},
+    ).status_code == 409
+
+    assert client.get("/outbox").json()["items"][0]["status"] == "queued"
+    assert client.get("/reviews").json()["items"] == []
